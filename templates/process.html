@@ -101,8 +101,162 @@
             <div class="tab-content" id="tab-extractions">
                 {% for ext in process.extractions %}
                 <div class="extraction-card">
-                    <h3>{{ ext.get('firma_adi', 'Teklif ' ~ loop.index) }}</h3>
-                    <pre class="json-view">{{ ext | tojson(indent=2) }}</pre>
+                    {# ── Firma Başlık ── #}
+                    <div class="ext-header">
+                        <h3>🏢 {{ ext.get('firma_adi', 'Teklif ' ~ loop.index) }}</h3>
+                        {% if ext.get('konum') %}
+                        <span class="ext-location">📍 {{ ext.konum }}</span>
+                        {% endif %}
+                    </div>
+
+                    {% if ext.get('error') %}
+                    <div class="ext-error">
+                        <span>⚠️ {{ ext.error }}</span>
+                    </div>
+                    {% else %}
+
+                    {# ── İletişim Bilgileri ── #}
+                    {% if ext.get('iletisim') %}
+                    <div class="ext-section">
+                        <h4>📇 İletişim</h4>
+                        <div class="ext-info-grid">
+                            {% if ext.iletisim.get('yetkili') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">Yetkili</span>
+                                <span class="ext-value">{{ ext.iletisim.yetkili }}</span>
+                            </div>
+                            {% endif %}
+                            {% if ext.iletisim.get('email') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">E-posta</span>
+                                <span class="ext-value">{{ ext.iletisim.email }}</span>
+                            </div>
+                            {% endif %}
+                            {% if ext.iletisim.get('telefon') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">Telefon</span>
+                                <span class="ext-value">{{ ext.iletisim.telefon }}</span>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {# ── Ürün / Hizmet Tablosu ── #}
+                    {% if ext.get('urunler') and ext.urunler|length > 0 %}
+                    <div class="ext-section">
+                        <h4>📦 Ürünler / Hizmetler</h4>
+                        <div class="ext-table-wrap">
+                            <table class="ext-table">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Ürün / Hizmet</th>
+                                        <th>Birim Fiyat</th>
+                                        <th>Miktar</th>
+                                        <th>Toplam</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in ext.urunler %}
+                                    <tr>
+                                        <td class="ext-td-num">{{ loop.index }}</td>
+                                        <td>
+                                            <span class="ext-product-name">{{ item.get('ad', '-') }}</span>
+                                            {% if item.get('aciklama') %}
+                                            <span class="ext-product-desc">{{ item.aciklama }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="ext-td-num">
+                                            {% if item.get('birim_fiyat') is not none %}
+                                                {{ "{:,.2f}".format(item.birim_fiyat) }}
+                                                {% if item.get('para_birimi') %}<small>{{ item.para_birimi }}</small>{% endif %}
+                                            {% else %}-{% endif %}
+                                        </td>
+                                        <td class="ext-td-num">
+                                            {% if item.get('miktar') is not none %}
+                                                {{ item.miktar }} {{ item.get('birim', '') }}
+                                            {% else %}-{% endif %}
+                                        </td>
+                                        <td class="ext-td-num ext-td-total">
+                                            {% if item.get('toplam') is not none %}
+                                                {{ "{:,.2f}".format(item.toplam) }}
+                                                {% if item.get('para_birimi') %}<small>{{ item.para_birimi }}</small>{% endif %}
+                                            {% else %}-{% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {# ── Fiyat Özeti ── #}
+                    <div class="ext-section">
+                        <div class="ext-price-summary">
+                            <div class="ext-price-main">
+                                <span class="ext-price-label">Toplam Fiyat</span>
+                                <span class="ext-price-value">
+                                    {% if ext.get('toplam_fiyat') is not none %}
+                                        {{ "{:,.2f}".format(ext.toplam_fiyat) }} {{ ext.get('para_birimi', '') }}
+                                    {% else %}Belirtilmemiş{% endif %}
+                                </span>
+                            </div>
+                            {% if ext.get('kdv_dahil') is not none %}
+                            <span class="ext-price-note">
+                                {% if ext.kdv_dahil %}✅ KDV Dahil{% else %}⚠️ KDV Hariç{% endif %}
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {# ── Teslimat & Koşullar ── #}
+                    <div class="ext-section">
+                        <h4>📋 Koşullar</h4>
+                        <div class="ext-info-grid">
+                            {% if ext.get('odeme_kosullari') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">💳 Ödeme Koşulları</span>
+                                <span class="ext-value">{{ ext.odeme_kosullari }}</span>
+                            </div>
+                            {% endif %}
+                            {% if ext.get('teslimat_suresi') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">🚚 Teslimat Süresi</span>
+                                <span class="ext-value">{{ ext.teslimat_suresi }}</span>
+                            </div>
+                            {% endif %}
+                            {% if ext.get('teslimat_yeri') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">📍 Teslimat Yeri</span>
+                                <span class="ext-value">{{ ext.teslimat_yeri }}</span>
+                            </div>
+                            {% endif %}
+                            {% if ext.get('garanti_sartlari') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">🛡️ Garanti</span>
+                                <span class="ext-value">{{ ext.garanti_sartlari }}</span>
+                            </div>
+                            {% endif %}
+                            {% if ext.get('gecerlilik_suresi') %}
+                            <div class="ext-info-item">
+                                <span class="ext-label">⏰ Geçerlilik Süresi</span>
+                                <span class="ext-value">{{ ext.gecerlilik_suresi }}</span>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {# ── Özel Notlar ── #}
+                    {% if ext.get('ozel_notlar') %}
+                    <div class="ext-section ext-notes">
+                        <h4>📝 Özel Notlar</h4>
+                        <p>{{ ext.ozel_notlar }}</p>
+                    </div>
+                    {% endif %}
+
+                    {% endif %}
                 </div>
                 {% endfor %}
             </div>
