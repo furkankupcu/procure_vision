@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}{{ process.name }} — ProcureVision{% endblock %}
+{% block page_title %}{{ process.name }}{% endblock %}
+{% block page_subtitle %}
+<div class="process-meta-bar">
+    <span class="status-badge status-{{ process.status }}">
+        {% if process.status == 'draft' %}📝 Taslak
+        {% elif process.status == 'analyzing' %}⏳ Analiz Ediliyor
+        {% elif process.status == 'completed' %}✅ Tamamlandı
+        {% elif process.status == 'error' %}❌ Hata
+        {% else %}{{ process.status }}{% endif %}
+    </span>
+    {% if process.budget > 0 %}
+    <span class="meta-pill">💰 {{ "{:,.0f}".format(process.budget) }} {{ process.budget_currency }}</span>
+    {% endif %}
+    {% if process.deadline %}
+    <span class="meta-pill">📅 {{ process.deadline }}</span>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block header_actions %}
+<button class="btn btn-danger btn-sm" onclick="deleteProcess('{{ process.id }}')" title="Süreci Sil">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    Sil
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="process-layout">
+
+    <!-- Sol Panel: Dosya Yükleme -->
+    <section class="panel panel-files">
+        <div class="panel-header">
+            <h2>📁 Teklif Dosyaları</h2>
+            <span class="file-count">{{ process.files|length }} dosya</span>
+        </div>
+
+        <!-- Drag & Drop Alan -->
+        <div class="upload-zone" id="uploadZone">
+            <input type="file" id="fileInput" multiple accept=".pdf,.xlsx,.xls,.docx,.doc" hidden>
+            <div class="upload-icon">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <p class="upload-text">Dosyaları sürükleyin veya <span class="upload-link">seçin</span></p>
+            <p class="upload-hint">PDF, Excel, Word • Maks. 50MB</p>
+        </div>
+
+        <!-- Yüklenen Dosya Listesi -->
+        <div class="file-list" id="fileList">
+            {% for f in process.files %}
+            <div class="file-item" data-file-id="{{ f.id }}">
+                <div class="file-icon">
+                    {% if '.pdf' in f.filename %}📄{% elif '.xls' in f.filename %}📊{% else %}📝{% endif %}
+                </div>
+                <div class="file-info">
+                    <span class="file-name">{{ f.filename }}</span>
+                    <span class="file-size">{{ f.char_count }} karakter</span>
+                </div>
+                <button class="btn-icon" onclick="deleteFile('{{ process.id }}', '{{ f.id }}', this)" title="Sil">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Analiz Et Butonu -->
+        <div class="panel-footer">
+            <button class="btn btn-primary btn-block" id="analyzeBtn" onclick="startAnalysis('{{ process.id }}')"
+                    {% if not process.files %}disabled{% endif %}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span id="analyzeBtnText">🤖 AI Analiz Et</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- Sağ Panel: Sonuçlar -->
+    <section class="panel panel-results">
+        <div class="panel-header">
+            <h2>📊 Analiz Sonuçları</h2>
+        </div>
+
+        <div class="results-content" id="resultsContent">
+            {% if process.status == 'completed' and process.comparison %}
+            <!-- Teklif Çıkarmaları Tabı -->
+            <div class="tabs">
+                <button class="tab active" data-tab="comparison">📋 Karşılaştırma & Öneri</button>
+                <button class="tab" data-tab="extractions">🔍 Teklif Detayları</button>
+                <button class="tab" data-tab="intel">🌍 Piyasa İstihbaratı</button>
+            </div>
+
+            <div class="tab-content active" id="tab-comparison">
+                <div class="markdown-body" id="comparisonContent"></div>
+                <script>
+                    document.getElementById('comparisonContent').innerHTML =
+                        marked.parse({{ process.comparison | tojson }});
+                </script>
+            </div>
+
+            <div class="tab-content" id="tab-extractions">
+                {% for ext in process.extractions %}
+                <div class="extraction-card">
+                    <h3>{{ ext.get('firma_adi', 'Teklif ' ~ loop.index) }}</h3>
+                    <pre class="json-view">{{ ext | tojson(indent=2) }}</pre>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="tab-content" id="tab-intel">
+                {% if process.intel_data %}
+                <div class="intel-section">
+                    <h3>💱 Döviz Kurları</h3>
+                    {% if process.intel_data.exchange_rates and process.intel_data.exchange_rates.rates %}
+                    <div class="rate-grid">
+                        {% for currency, rate in process.intel_data.exchange_rates.rates.items() %}
+                        <div class="rate-card">
+                            <span class="rate-currency">{{ currency }}</span>
+                            <span class="rate-value">{{ "%.4f" | format(rate) }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted">Döviz kuru verisi alınamadı.</p>
+                    {% endif %}
+
+                    <h3>🔔 Jeopolitik Uyarılar</h3>
+                    {% if process.intel_data.geopolitical_alerts %}
+                    <div class="alert-list">
+                        {% for alert in process.intel_data.geopolitical_alerts[:5] %}
+                        <div class="alert-item">
+                            <span class="alert-title">{{ alert.title[:100] }}</span>
+                            <span class="alert-source">{{ alert.source }} • {{ alert.origin }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted">Jeopolitik uyarı bulunamadı.</p>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+            {% elif process.status == 'analyzing' %}
+            <div class="analyzing-state">
+                <div class="spinner"></div>
+                <h3>AI Analiz Ediliyor...</h3>
+                <p>Teklifler ayrıştırılıyor, piyasa verileri toplanıyor ve karşılaştırma yapılıyor.</p>
+                <div class="progress-steps" id="progressSteps">
+                    <div class="step active">📄 Dosyalar okunuyor</div>
+                    <div class="step">🤖 Veriler çıkarılıyor</div>
+                    <div class="step">🌍 İstihbarat toplanıyor</div>
+                    <div class="step">📊 Karşılaştırma yapılıyor</div>
+                    <div class="step">✅ Tamamlandı</div>
+                </div>
+            </div>
+
+            {% else %}
+            <div class="empty-results">
+                <div class="empty-icon">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                </div>
+                <h3>Henüz analiz yapılmadı</h3>
+                <p>Teklif dosyalarınızı yükleyin ve "AI Analiz Et" butonuna tıklayın.</p>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const PROCESS_ID = "{{ process.id }}";
+</script>
+{% endblock %}

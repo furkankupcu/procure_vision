@@ -1,0 +1,31 @@
+"""ProcureVision MVP — Konfigürasyon"""
+
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Proje kök dizini
+BASE_DIR = Path(__file__).resolve().parent
+
+# Dosya yükleme
+UPLOAD_FOLDER = BASE_DIR / os.getenv("UPLOAD_FOLDER", "uploads")
+UPLOAD_FOLDER.mkdir(exist_ok=True)
+ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".xls", ".docx", ".doc"}
+MAX_FILE_SIZE_MB = 50
+
+# Gemini AI
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = "gemini-3.1-flash-lite-preview"
+
+# NewsData.io
+NEWSDATA_API_KEY = os.getenv("NEWSDATA_API_KEY", "")
+
+# Commodities-API
+COMMODITIES_API_KEY = os.getenv("COMMODITIES_API_KEY", "")
+
+# Cache süreleri (saniye)
+CACHE_CURRENCY_TTL = 3600       # 1 saat
+CACHE_NEWS_TTL = 1800           # 30 dakika
+CACHE_COMMODITY_TTL = 86400     # 24 saat

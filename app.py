@@ -1,0 +1,260 @@
+"""ProcureVision MVP — FastAPI Ana Uygulama"""
+
+import os
+import logging
+from pathlib import Path
+
+from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+import config
+from services import process_manager, file_parser, ai_analyzer, intel_service
+
+# ─── Logging ────────────────────────────────────────────────────
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
+
+# ─── FastAPI App ────────────────────────────────────────────────
+app = FastAPI(
+    title="ProcureVision",
+    description="Satın alma teklif analizi ve karşılaştırma platformu",
+    version="0.1.0",
+)
+
+# Static dosyalar & template'ler
+app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(config.BASE_DIR / "templates"))
+
+
+# ─── Sayfa Route'ları ───────────────────────────────────────────
+
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    """Ana sayfa — süreç listesi."""
+    processes = process_manager.list_processes()
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "processes": processes,
+    })
+
+
+@app.get("/process/new", response_class=HTMLResponse)
+async def new_process_page(request: Request):
+    """Yeni süreç oluşturma formu."""
+    return templates.TemplateResponse("new_process.html", {
+        "request": request,
+    })
+
+
+@app.post("/process/new")
+async def create_process(
+    request: Request,
+    name: str = Form(...),
+    deadline: str = Form(""),
+    budget: float = Form(0),
+    budget_currency: str = Form("TRY"),
+    description: str = Form(""),
+):
+    """Yeni süreç oluştur."""
+    process = process_manager.create_process(
+        name=name,
+        deadline=deadline,
+        budget=budget,
+        budget_currency=budget_currency,
+        description=description,
+    )
+    return RedirectResponse(url=f"/process/{process['id']}", status_code=303)
+
+
+@app.get("/process/{process_id}", response_class=HTMLResponse)
+async def process_detail(request: Request, process_id: str):
+    """Süreç detay sayfası."""
+    process = process_manager.get_process(process_id)
+    if not process:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+    return templates.TemplateResponse("process.html", {
+        "request": request,
+        "process": process,
+    })
+
+
+# ─── API Endpoint'leri ──────────────────────────────────────────
+
+@app.post("/api/upload/{process_id}")
+async def upload_files(process_id: str, files: list[UploadFile] = File(...)):
+    """Sürece dosya yükle."""
+    process = process_manager.get_process(process_id)
+    if not process:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+    uploaded = []
+    errors = []
+
+    for file in files:
+        # Uzantı kontrolü
+        ext = Path(file.filename).suffix.lower()
+        if ext not in config.ALLOWED_EXTENSIONS:
+            errors.append(f"{file.filename}: Desteklenmeyen format ({ext})")
+            continue
+
+        try:
+            # Dosyayı oku
+            content_bytes = await file.read()
+
+            # Boyut kontrolü
+            if len(content_bytes) > config.MAX_FILE_SIZE_MB * 1024 * 1024:
+                errors.append(f"{file.filename}: Dosya çok büyük (max {config.MAX_FILE_SIZE_MB}MB)")
+                continue
+
+            # Dosyayı kaydet
+            save_path = config.UPLOAD_FOLDER / f"{process_id}_{file.filename}"
+            save_path.write_bytes(content_bytes)
+
+            # Dosyayı ayrıştır
+            parsed = file_parser.parse_file(save_path)
+
+            # Sürece ekle
+            file_info = process_manager.add_file_to_process(
+                process_id=process_id,
+                filename=file.filename,
+                filepath=str(save_path),
+                content_text=parsed["content"],
+                char_count=parsed["char_count"],
+            )
+
+            uploaded.append({
+                "id": file_info["id"],
+                "filename": file.filename,
+                "char_count": parsed["char_count"],
+            })
+            logger.info(f"Dosya yüklendi: {file.filename} ({parsed['char_count']} karakter)")
+
+        except Exception as e:
+            logger.error(f"Dosya yükleme hatası ({file.filename}): {e}")
+            errors.append(f"{file.filename}: {str(e)}")
+
+    return JSONResponse({
+        "uploaded": uploaded,
+        "errors": errors,
+        "total_files": len(process["files"]),
+    })
+
+
+@app.delete("/api/file/{process_id}/{file_id}")
+async def delete_file(process_id: str, file_id: str):
+    """Süreçten dosya sil."""
+    success = process_manager.delete_file_from_process(process_id, file_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Dosya bulunamadı")
+    return {"success": True}
+
+
+@app.post("/api/analyze/{process_id}")
+async def analyze_process(process_id: str):
+    """AI analizi başlat — veri çıkarma + karşılaştırma + öneri."""
+    process = process_manager.get_process(process_id)
+    if not process:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+    if not process["files"]:
+        raise HTTPException(status_code=400, detail="Henüz dosya yüklenmemiş")
+
+    # Durumu güncelle
+    process_manager.update_process(process_id, status="analyzing")
+
+    try:
+        # ─── Aşama 1: Her dosyadan veri çıkar ───
+        extractions = []
+        for f in process["files"]:
+            logger.info(f"Veri çıkarılıyor: {f['filename']}")
+            extraction = await ai_analyzer.extract_offer_data(
+                filename=f["filename"],
+                content=f["full_content"],
+            )
+            extractions.append(extraction)
+
+        process_manager.update_process(process_id, extractions=extractions)
+
+        # ─── Piyasa istihbaratı topla ───
+        logger.info("Piyasa istihbaratı toplanıyor...")
+
+        # Tedarikçi ülkelerini çıkar
+        supplier_countries = []
+        for ext in extractions:
+            if isinstance(ext, dict) and ext.get("konum"):
+                supplier_countries.append(ext["konum"])
+
+        intel_data = await intel_service.gather_intel(
+            supplier_countries=supplier_countries,
+            currency_base=process.get("budget_currency", "TRY"),
+        )
+        process_manager.update_process(process_id, intel_data=intel_data)
+
+        # ─── Aşama 2: Karşılaştır & öner ───
+        logger.info("AI karşılaştırma ve öneri oluşturuluyor...")
+        recommendation = await ai_analyzer.compare_and_recommend(
+            process_info=process,
+            extractions=extractions,
+            intel_data=intel_data,
+        )
+        process_manager.update_process(process_id, comparison=recommendation, status="completed")
+
+        return JSONResponse({
+            "status": "completed",
+            "extraction_count": len(extractions),
+            "has_intel": bool(intel_data.get("exchange_rates", {}).get("rates")),
+        })
+
+    except Exception as e:
+        logger.error(f"Analiz hatası: {e}")
+        process_manager.update_process(process_id, status="error")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/status/{process_id}")
+async def get_status(process_id: str):
+    """Süreç durumunu sorgula."""
+    process = process_manager.get_process(process_id)
+    if not process:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+    return JSONResponse({
+        "status": process["status"],
+        "file_count": len(process["files"]),
+        "extraction_count": len(process["extractions"]),
+        "has_comparison": bool(process["comparison"]),
+    })
+
+
+@app.get("/api/result/{process_id}")
+async def get_result(process_id: str):
+    """Analiz sonucunu getir."""
+    process = process_manager.get_process(process_id)
+    if not process:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+    return JSONResponse({
+        "status": process["status"],
+        "extractions": process["extractions"],
+        "comparison": process["comparison"],
+        "intel_data": process["intel_data"],
+    })
+
+
+@app.delete("/api/process/{process_id}")
+async def delete_process(process_id: str):
+    """Süreci sil."""
+    success = process_manager.delete_process(process_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    return {"success": True}
+
+
+# ─── Uvicorn Başlatma ───────────────────────────────────────────
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)

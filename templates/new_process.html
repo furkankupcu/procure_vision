@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Yeni Süreç — ProcureVision{% endblock %}
+{% block nav_new %}active{% endblock %}
+{% block page_title %}Yeni Süreç Oluştur{% endblock %}
+{% block page_subtitle %}Satın alma sürecinizin bilgilerini girin{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <form action="/process/new" method="POST" class="create-form">
+        <div class="form-group">
+            <label for="name">Süreç Adı *</label>
+            <input type="text" id="name" name="name" required 
+                   placeholder="Örn: Ofis Mobilyası Alımı, IT Ekipmanları Temini..."
+                   class="form-input">
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="budget">Bütçe</label>
+                <input type="number" id="budget" name="budget" step="0.01" min="0" value="0"
+                       placeholder="0.00"
+                       class="form-input">
+            </div>
+            <div class="form-group form-group-small">
+                <label for="budget_currency">Para Birimi</label>
+                <select id="budget_currency" name="budget_currency" class="form-input">
+                    <option value="TRY">TRY (₺)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="GBP">GBP (£)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="deadline">Son Tarih</label>
+            <input type="date" id="deadline" name="deadline"
+                   class="form-input">
+        </div>
+
+        <div class="form-group">
+            <label for="description">Açıklama</label>
+            <textarea id="description" name="description" rows="4"
+                      placeholder="Bu satın alma süreci hakkında detaylı bilgi girin. Ürün/hizmet gereksinimleri, özel koşullar vb..."
+                      class="form-input"></textarea>
+        </div>
+
+        <div class="form-actions">
+            <a href="/" class="btn btn-ghost">İptal</a>
+            <button type="submit" class="btn btn-primary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                Oluştur
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}
