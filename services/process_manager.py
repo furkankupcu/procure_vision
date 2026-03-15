@@ -1,8 +1,9 @@
 """ProcureVision — Süreç Yönetimi
 
 Depolama stratejisi:
-  1. Upstash Redis varsa → Redis (Vercel'de kalıcı)
-  2. Yoksa → JSON dosyaları (lokal geliştirme)
+    1. Supabase varsa → Supabase (Vercel'de kalıcı)
+    2. Supabase yoksa ve Upstash Redis varsa → Redis (Vercel'de kalıcı)
+    3. Hiçbiri yoksa → JSON dosyaları (lokal geliştirme)
 """
 
 import json
@@ -10,6 +11,7 @@ import uuid
 import logging
 import urllib.request
 import urllib.error
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -18,11 +20,73 @@ import config
 
 logger = logging.getLogger(__name__)
 
+# ─── Supabase Helper (REST API — ek paket gerektirmez) ───
+
+_SUPABASE_URL = config.SUPABASE_URL.rstrip("/") if config.SUPABASE_URL else ""
+_SUPABASE_KEY = config.SUPABASE_SERVICE_ROLE_KEY
+_SUPABASE_TABLE = config.SUPABASE_TABLE or "processes"
+_USE_SUPABASE = bool(_SUPABASE_URL and _SUPABASE_KEY)
+
+
+def _supabase_request(
+    method: str,
+    path: str,
+    query: Optional[dict[str, str]] = None,
+    payload: Optional[object] = None,
+    extra_headers: Optional[dict[str, str]] = None,
+):
+    """Supabase REST API isteği gönder."""
+    if not _USE_SUPABASE:
+        raise RuntimeError("Supabase yapılandırılmamış")
+
+    base = f"{_SUPABASE_URL}/rest/v1/{path.lstrip('/')}"
+    if query:
+        qs = urllib.parse.urlencode(query)
+        url = f"{base}?{qs}"
+    else:
+        url = base
+
+    headers = {
+        "apikey": _SUPABASE_KEY,
+        "Authorization": f"Bearer {_SUPABASE_KEY}",
+        "Content-Type": "application/json",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+
+    data = None
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        raw = resp.read()
+        if not raw:
+            return None
+        return json.loads(raw)
+
+
 # ─── Redis Helper (Upstash REST API — ek paket gerektirmez) ───
 
 _REDIS_URL = config.UPSTASH_REDIS_REST_URL
 _REDIS_TOKEN = config.UPSTASH_REDIS_REST_TOKEN
 _USE_REDIS = bool(_REDIS_URL and _REDIS_TOKEN)
+
+
+def get_storage_diagnostics() -> dict:
+    """Aktif depolama backend bilgisini döndür."""
+    if _USE_SUPABASE:
+        backend = "supabase"
+    elif _USE_REDIS:
+        backend = "redis"
+    else:
+        backend = "json"
+    return {
+        "backend": backend,
+        "is_vercel": config.IS_VERCEL,
+        "is_persistent": bool(_USE_SUPABASE or _USE_REDIS or not config.IS_VERCEL),
+        "data_dir": str(_DATA_DIR),
+    }
 
 
 def _redis_cmd(*args):
@@ -42,7 +106,9 @@ def _redis_cmd(*args):
 
 # ─── JSON Dosya Fallback (lokal geliştirme) ───
 
-_DATA_DIR = Path("/tmp/procurevision_data") if config.IS_VERCEL else (config.BASE_DIR / "data")
+_DATA_DIR = (
+    Path("/tmp/procurevision_data") if config.IS_VERCEL else (config.BASE_DIR / "data")
+)
 _DATA_DIR.mkdir(exist_ok=True)
 
 
@@ -50,11 +116,31 @@ def _json_path(process_id: str) -> Path:
     return _DATA_DIR / f"{process_id}.json"
 
 
-# ─── CRUD (Redis öncelikli, JSON fallback) ───
+# ─── CRUD (Supabase > Redis > JSON) ───
+
 
 def _save(process: dict):
     """Süreci kaydet."""
     data = json.dumps(process, ensure_ascii=False, default=str)
+
+    if _USE_SUPABASE:
+        try:
+            _supabase_request(
+                "POST",
+                _SUPABASE_TABLE,
+                query={"on_conflict": "id"},
+                payload=[
+                    {
+                        "id": process["id"],
+                        "data": process,
+                    }
+                ],
+                extra_headers={"Prefer": "resolution=merge-duplicates"},
+            )
+            return
+        except Exception as e:
+            logger.warning(f"Supabase UPSERT hatası, sonraki fallback deneniyor: {e}")
+
     if _USE_REDIS:
         try:
             _redis_cmd("SET", f"process:{process['id']}", data)
@@ -66,6 +152,22 @@ def _save(process: dict):
 
 def _load(process_id: str) -> Optional[dict]:
     """Süreci yükle."""
+    if _USE_SUPABASE:
+        try:
+            rows = _supabase_request(
+                "GET",
+                _SUPABASE_TABLE,
+                query={
+                    "id": f"eq.{process_id}",
+                    "select": "data",
+                    "limit": "1",
+                },
+            )
+            if rows:
+                return rows[0].get("data")
+        except Exception as e:
+            logger.warning(f"Supabase GET hatası, sonraki fallback deneniyor: {e}")
+
     if _USE_REDIS:
         try:
             result = _redis_cmd("GET", f"process:{process_id}")
@@ -87,6 +189,19 @@ def _load(process_id: str) -> Optional[dict]:
 def _delete_store(process_id: str) -> bool:
     """Süreç verisini sil."""
     deleted = False
+
+    if _USE_SUPABASE:
+        try:
+            rows = _supabase_request(
+                "DELETE",
+                _SUPABASE_TABLE,
+                query={"id": f"eq.{process_id}"},
+                extra_headers={"Prefer": "return=representation"},
+            )
+            deleted = bool(rows)
+        except Exception as e:
+            logger.warning(f"Supabase DELETE hatası: {e}")
+
     if _USE_REDIS:
         try:
             result = _redis_cmd("DEL", f"process:{process_id}")
@@ -104,6 +219,24 @@ def _delete_store(process_id: str) -> bool:
 def _list_all() -> list[dict]:
     """Tüm süreçleri yükle."""
     processes = []
+
+    if _USE_SUPABASE:
+        try:
+            rows = _supabase_request(
+                "GET",
+                _SUPABASE_TABLE,
+                query={
+                    "select": "data",
+                },
+            )
+            if rows:
+                for row in rows:
+                    data = row.get("data")
+                    if isinstance(data, dict):
+                        processes.append(data)
+                return processes
+        except Exception as e:
+            logger.warning(f"Supabase LIST hatası, sonraki fallback deneniyor: {e}")
 
     if _USE_REDIS:
         try:
@@ -130,12 +263,13 @@ def _list_all() -> list[dict]:
 
 # ─── Public API ───────────────────────────────────────────────
 
+
 def create_process(
     name: str,
     deadline: str = "",
     budget: float = 0,
     budget_currency: str = "TRY",
-    description: str = ""
+    description: str = "",
 ) -> dict:
     """Yeni bir satın alma süreci oluştur."""
     process_id = str(uuid.uuid4())[:8]
@@ -168,16 +302,18 @@ def list_processes() -> list[dict]:
     result = []
     for p in _list_all():
         try:
-            result.append({
-                "id": p["id"],
-                "name": p["name"],
-                "status": p["status"],
-                "deadline": p["deadline"],
-                "budget": p["budget"],
-                "budget_currency": p["budget_currency"],
-                "file_count": len(p.get("files", [])),
-                "created_at": p["created_at"],
-            })
+            result.append(
+                {
+                    "id": p["id"],
+                    "name": p["name"],
+                    "status": p["status"],
+                    "deadline": p["deadline"],
+                    "budget": p["budget"],
+                    "budget_currency": p["budget_currency"],
+                    "file_count": len(p.get("files", [])),
+                    "created_at": p["created_at"],
+                }
+            )
         except KeyError:
             continue
     result.sort(key=lambda x: x["created_at"], reverse=True)
@@ -199,11 +335,7 @@ def update_process(process_id: str, **kwargs) -> Optional[dict]:
 
 
 def add_file_to_process(
-    process_id: str,
-    filename: str,
-    filepath: str,
-    content_text: str,
-    char_count: int
+    process_id: str, filename: str, filepath: str, content_text: str, char_count: int
 ) -> Optional[dict]:
     """Sürece dosya bilgisi ekle."""
     process = _load(process_id)
@@ -214,7 +346,9 @@ def add_file_to_process(
         "id": str(uuid.uuid4())[:8],
         "filename": filename,
         "filepath": filepath,
-        "content_preview": content_text[:200] + "..." if len(content_text) > 200 else content_text,
+        "content_preview": (
+            content_text[:200] + "..." if len(content_text) > 200 else content_text
+        ),
         "full_content": content_text,
         "char_count": char_count,
         "uploaded_at": datetime.now().isoformat(),

@@ -10,10 +10,19 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 import config
-from services import process_manager, file_parser, ai_analyzer, intel_service, trust_service, whatif_service
+from services import (
+    process_manager,
+    file_parser,
+    ai_analyzer,
+    intel_service,
+    trust_service,
+    whatif_service,
+)
 
 # ─── Logging ────────────────────────────────────────────────────
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 # ─── FastAPI App ────────────────────────────────────────────────
@@ -24,28 +33,57 @@ app = FastAPI(
 )
 
 # Static dosyalar & template'ler
-app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static")
+app.mount(
+    "/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static"
+)
 templates = Jinja2Templates(directory=str(config.BASE_DIR / "templates"))
 
 
+def _get_process_or_raise(process_id: str) -> dict:
+    """Süreci güvenli şekilde getir; depolama kaynaklı durumlarda anlamlı hata ver."""
+    process = process_manager.get_process(process_id)
+    if process:
+        return process
+
+    diagnostics = process_manager.get_storage_diagnostics()
+    if diagnostics["is_vercel"] and not diagnostics["is_persistent"]:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Vercel ortaminda kalici depolama bulunamadi. "
+                "SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ayarlayin "
+                "(alternatif: UPSTASH_REDIS_REST_URL ve UPSTASH_REDIS_REST_TOKEN)."
+            ),
+        )
+
+    raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+
 # ─── Sayfa Route'ları ───────────────────────────────────────────
+
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     """Ana sayfa — süreç listesi."""
     processes = process_manager.list_processes()
-    return templates.TemplateResponse("index.html", {
-        "request": request,
-        "processes": processes,
-    })
+    return templates.TemplateResponse(
+        "index.html",
+        {
+            "request": request,
+            "processes": processes,
+        },
+    )
 
 
 @app.get("/process/new", response_class=HTMLResponse)
 async def new_process_page(request: Request):
     """Yeni süreç oluşturma formu."""
-    return templates.TemplateResponse("new_process.html", {
-        "request": request,
-    })
+    return templates.TemplateResponse(
+        "new_process.html",
+        {
+            "request": request,
+        },
+    )
 
 
 @app.post("/process/new")
@@ -58,6 +96,17 @@ async def create_process(
     description: str = Form(""),
 ):
     """Yeni süreç oluştur."""
+    diagnostics = process_manager.get_storage_diagnostics()
+    if diagnostics["is_vercel"] and not diagnostics["is_persistent"]:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Vercel ortaminda kalici depolama gerekli. "
+                "SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ayarlayin "
+                "(alternatif: UPSTASH_REDIS_REST_URL ve UPSTASH_REDIS_REST_TOKEN)."
+            ),
+        )
+
     process = process_manager.create_process(
         name=name,
         deadline=deadline,
@@ -71,24 +120,24 @@ async def create_process(
 @app.get("/process/{process_id}", response_class=HTMLResponse)
 async def process_detail(request: Request, process_id: str):
     """Süreç detay sayfası."""
-    process = process_manager.get_process(process_id)
-    if not process:
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    process = _get_process_or_raise(process_id)
 
-    return templates.TemplateResponse("process.html", {
-        "request": request,
-        "process": process,
-    })
+    return templates.TemplateResponse(
+        "process.html",
+        {
+            "request": request,
+            "process": process,
+        },
+    )
 
 
 # ─── API Endpoint'leri ──────────────────────────────────────────
 
+
 @app.post("/api/upload/{process_id}")
 async def upload_files(process_id: str, files: list[UploadFile] = File(...)):
     """Sürece dosya yükle."""
-    process = process_manager.get_process(process_id)
-    if not process:
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    process = _get_process_or_raise(process_id)
 
     uploaded = []
     errors = []
@@ -106,7 +155,9 @@ async def upload_files(process_id: str, files: list[UploadFile] = File(...)):
 
             # Boyut kontrolü
             if len(content_bytes) > config.MAX_FILE_SIZE_MB * 1024 * 1024:
-                errors.append(f"{file.filename}: Dosya çok büyük (max {config.MAX_FILE_SIZE_MB}MB)")
+                errors.append(
+                    f"{file.filename}: Dosya çok büyük (max {config.MAX_FILE_SIZE_MB}MB)"
+                )
                 continue
 
             # Dosyayı kaydet
@@ -125,22 +176,28 @@ async def upload_files(process_id: str, files: list[UploadFile] = File(...)):
                 char_count=parsed["char_count"],
             )
 
-            uploaded.append({
-                "id": file_info["id"],
-                "filename": file.filename,
-                "char_count": parsed["char_count"],
-            })
-            logger.info(f"Dosya yüklendi: {file.filename} ({parsed['char_count']} karakter)")
+            uploaded.append(
+                {
+                    "id": file_info["id"],
+                    "filename": file.filename,
+                    "char_count": parsed["char_count"],
+                }
+            )
+            logger.info(
+                f"Dosya yüklendi: {file.filename} ({parsed['char_count']} karakter)"
+            )
 
         except Exception as e:
             logger.error(f"Dosya yükleme hatası ({file.filename}): {e}")
             errors.append(f"{file.filename}: {str(e)}")
 
-    return JSONResponse({
-        "uploaded": uploaded,
-        "errors": errors,
-        "total_files": len(process["files"]),
-    })
+    return JSONResponse(
+        {
+            "uploaded": uploaded,
+            "errors": errors,
+            "total_files": len(process["files"]),
+        }
+    )
 
 
 @app.delete("/api/file/{process_id}/{file_id}")
@@ -155,9 +212,7 @@ async def delete_file(process_id: str, file_id: str):
 @app.post("/api/analyze/{process_id}")
 async def analyze_process(process_id: str):
     """AI analizi başlat — veri çıkarma + karşılaştırma + öneri."""
-    process = process_manager.get_process(process_id)
-    if not process:
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    process = _get_process_or_raise(process_id)
 
     if not process["files"]:
         raise HTTPException(status_code=400, detail="Henüz dosya yüklenmemiş")
@@ -206,14 +261,18 @@ async def analyze_process(process_id: str):
             intel_data=intel_data,
             trust_data=trust_results,
         )
-        process_manager.update_process(process_id, comparison=recommendation, status="completed")
+        process_manager.update_process(
+            process_id, comparison=recommendation, status="completed"
+        )
 
-        return JSONResponse({
-            "status": "completed",
-            "extraction_count": len(extractions),
-            "has_intel": bool(intel_data.get("exchange_rates", {}).get("rates")),
-            "has_trust_data": bool(trust_results),
-        })
+        return JSONResponse(
+            {
+                "status": "completed",
+                "extraction_count": len(extractions),
+                "has_intel": bool(intel_data.get("exchange_rates", {}).get("rates")),
+                "has_trust_data": bool(trust_results),
+            }
+        )
 
     except Exception as e:
         logger.error(f"Analiz hatası: {e}")
@@ -224,32 +283,32 @@ async def analyze_process(process_id: str):
 @app.get("/api/status/{process_id}")
 async def get_status(process_id: str):
     """Süreç durumunu sorgula."""
-    process = process_manager.get_process(process_id)
-    if not process:
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    process = _get_process_or_raise(process_id)
 
-    return JSONResponse({
-        "status": process["status"],
-        "file_count": len(process["files"]),
-        "extraction_count": len(process["extractions"]),
-        "has_comparison": bool(process["comparison"]),
-    })
+    return JSONResponse(
+        {
+            "status": process["status"],
+            "file_count": len(process["files"]),
+            "extraction_count": len(process["extractions"]),
+            "has_comparison": bool(process["comparison"]),
+        }
+    )
 
 
 @app.get("/api/result/{process_id}")
 async def get_result(process_id: str):
     """Analiz sonucunu getir."""
-    process = process_manager.get_process(process_id)
-    if not process:
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    process = _get_process_or_raise(process_id)
 
-    return JSONResponse({
-        "status": process["status"],
-        "extractions": process["extractions"],
-        "comparison": process["comparison"],
-        "intel_data": process["intel_data"],
-        "trust_data": process.get("trust_data"),
-    })
+    return JSONResponse(
+        {
+            "status": process["status"],
+            "extractions": process["extractions"],
+            "comparison": process["comparison"],
+            "intel_data": process["intel_data"],
+            "trust_data": process.get("trust_data"),
+        }
+    )
 
 
 @app.delete("/api/process/{process_id}")
@@ -263,12 +322,11 @@ async def delete_process(process_id: str):
 
 # ─── What-If Simülatörü Endpoint'leri ────────────────────────────
 
+
 @app.post("/api/whatif/{process_id}/currency")
 async def whatif_currency(process_id: str, request: Request):
     """Kur değişimi senaryosu simüle et."""
-    process = process_manager.get_process(process_id)
-    if not process:
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    process = _get_process_or_raise(process_id)
 
     if not process["extractions"]:
         raise HTTPException(status_code=400, detail="Önce analiz yapılmalı")
@@ -286,7 +344,9 @@ async def whatif_currency(process_id: str, request: Request):
     mevcut_kur = rates.get(currency, 0)
 
     if mevcut_kur <= 0:
-        raise HTTPException(status_code=400, detail=f"{currency} için mevcut kur verisi bulunamadı")
+        raise HTTPException(
+            status_code=400, detail=f"{currency} için mevcut kur verisi bulunamadı"
+        )
 
     try:
         result = await whatif_service.simulate_currency_change(
@@ -305,9 +365,7 @@ async def whatif_currency(process_id: str, request: Request):
 @app.post("/api/whatif/{process_id}/logistics")
 async def whatif_logistics(process_id: str, request: Request):
     """Lojistik risk senaryosu simüle et."""
-    process = process_manager.get_process(process_id)
-    if not process:
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+    process = _get_process_or_raise(process_id)
 
     if not process["extractions"]:
         raise HTTPException(status_code=400, detail="Önce analiz yapılmalı")
@@ -334,4 +392,5 @@ async def whatif_logistics(process_id: str, request: Request):
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)

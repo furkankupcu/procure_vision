@@ -31,8 +31,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!uploadZone || !fileInput) return;
 
+    // Script birden fazla kez çalışırsa aynı listener'ları tekrar eklemeyi engelle.
+    if (uploadZone.dataset.initialized === '1') return;
+    uploadZone.dataset.initialized = '1';
+
+    const openFilePicker = () => {
+        const currentInput = document.getElementById('fileInput');
+        if (currentInput && !currentInput.disabled) {
+            currentInput.click();
+        }
+    };
+
     // Tıklama ile dosya seç
-    uploadZone.addEventListener('click', () => fileInput.click());
+    uploadZone.addEventListener('click', openFilePicker);
 
     // Dosya seçildiğinde
     fileInput.addEventListener('change', (e) => {
@@ -74,8 +85,16 @@ async function uploadFiles(files) {
     }
 
     const uploadZone = document.getElementById('uploadZone');
-    const originalHTML = uploadZone.innerHTML;
-    uploadZone.innerHTML = '<div class="spinner" style="width:32px;height:32px;margin:0 auto"></div><p class="upload-text">Yükleniyor...</p>';
+    const uploadText = uploadZone?.querySelector('.upload-text');
+    const uploadHint = uploadZone?.querySelector('.upload-hint');
+    const fileInput = document.getElementById('fileInput');
+
+    const originalText = uploadText ? uploadText.innerHTML : '';
+    const originalHint = uploadHint ? uploadHint.textContent : '';
+
+    if (uploadText) uploadText.textContent = 'Yükleniyor...';
+    if (uploadHint) uploadHint.textContent = 'Lütfen bekleyin';
+    if (fileInput) fileInput.disabled = true;
 
     try {
         const response = await fetch(`/api/upload/${PROCESS_ID}`, {
@@ -134,9 +153,12 @@ async function uploadFiles(files) {
     } catch (error) {
         showToast(`Yükleme hatası: ${error.message}`, 'error');
     } finally {
-        uploadZone.innerHTML = originalHTML;
-        // Re-attach click event
-        uploadZone.addEventListener('click', () => document.getElementById('fileInput').click());
+        if (uploadText) uploadText.innerHTML = originalText;
+        if (uploadHint) uploadHint.textContent = originalHint;
+        if (fileInput) {
+            fileInput.disabled = false;
+            fileInput.value = '';
+        }
     }
 }
 

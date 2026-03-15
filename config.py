@@ -38,8 +38,13 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
 UPSTASH_REDIS_REST_URL = os.getenv("UPSTASH_REDIS_REST_URL", "")
 UPSTASH_REDIS_REST_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
 
+# Supabase (kalıcı depolama - önerilen)
+SUPABASE_URL = os.getenv("SUPABASE_URL", "")
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+SUPABASE_TABLE = os.getenv("SUPABASE_TABLE", "processes")
+
 # Cache süreleri (saniye)
-CACHE_CURRENCY_TTL = 3600       # 1 saat
-CACHE_NEWS_TTL = 1800           # 30 dakika
-CACHE_COMMODITY_TTL = 86400     # 24 saat
-CACHE_TRUST_TTL = 3600          # 1 saat
+CACHE_CURRENCY_TTL = 3600  # 1 saat
+CACHE_NEWS_TTL = 1800  # 30 dakika
+CACHE_COMMODITY_TTL = 86400  # 24 saat
+CACHE_TRUST_TTL = 3600  # 1 saat
