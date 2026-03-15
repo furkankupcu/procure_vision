@@ -91,9 +91,9 @@
                     <span class="exec-subtitle">Karar alıcı için hazırlandı</span>
                 </div>
                 <div class="exec-summary-body">
-                    <div class="exec-summary-item">
+                    <div class="exec-summary-item recommended">
                         <span class="exec-item-label">🏆 Önerilen Teklif</span>
-                        <span class="exec-item-value highlight" id="execWinner">—</span>
+                        <span class="exec-item-value highlight-green" id="execWinner">—</span>
                     </div>
                     <div class="exec-summary-item">
                         <span class="exec-item-label">⚠️ Kritik Uyarı</span>
@@ -339,6 +339,63 @@
                 </div>
                 {% endfor %}
             </div>
+
+            <script>
+                (function() {
+                    // Önerilen firmayı exec summary'den al
+                    const winnerEl = document.getElementById('execWinner');
+                    const winnerName = winnerEl ? winnerEl.textContent.trim() : '';
+
+                    const cards = document.querySelectorAll('#tab-extractions .extraction-card');
+                    let prices = [];
+
+                    // Fiyat bilgilerini topla
+                    cards.forEach((card, i) => {
+                        const priceEl = card.querySelector('.ext-price-value');
+                        if (priceEl) {
+                            const text = priceEl.textContent.replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.');
+                            const price = parseFloat(text);
+                            if (!isNaN(price)) {
+                                prices.push({ index: i, price: price, card: card });
+                            }
+                        }
+                    });
+
+                    // Önerilen firmayı yeşil yap
+                    if (winnerName && winnerName !== '—') {
+                        cards.forEach(card => {
+                            const h3 = card.querySelector('.ext-header h3');
+                            if (h3) {
+                                const name = h3.textContent.replace(/^🏢\s*/, '').trim();
+                                if (winnerName.toLowerCase().includes(name.toLowerCase()) ||
+                                    name.toLowerCase().includes(winnerName.toLowerCase())) {
+                                    card.classList.add('recommended');
+                                    const header = card.querySelector('.ext-header');
+                                    if (header) {
+                                        const badge = document.createElement('span');
+                                        badge.className = 'recommended-badge';
+                                        badge.textContent = '✓ ÖNERİLEN';
+                                        header.appendChild(badge);
+                                    }
+                                }
+                            }
+                        });
+                    }
+
+                    // En ucuz ve en pahalı fiyatı renklendir
+                    if (prices.length >= 2) {
+                        prices.sort((a, b) => a.price - b.price);
+                        const best = prices[0];
+                        const worst = prices[prices.length - 1];
+
+                        const bestSummary = best.card.querySelector('.ext-price-summary');
+                        const worstSummary = worst.card.querySelector('.ext-price-summary');
+
+                        if (bestSummary) bestSummary.closest('.ext-section').classList.add('price-best');
+                        if (worstSummary) worstSummary.closest('.ext-section').classList.add('price-worst');
+                    }
+                })();
+            </script>
 
             <div class="tab-content" id="tab-trust">
                 {% if process.trust_data %}

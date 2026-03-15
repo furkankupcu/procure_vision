@@ -1,11 +1,10 @@
 """ProcureVision — Piyasa İstihbarat Servisi (Market Intelligence)
 
 Güçlü ve güvenilir veri kaynakları kullanarak piyasa istihbaratı sağlar:
-  - Yahoo Finance (yfinance) → Döviz kurları ve emtia fiyatları (çok güvenilir)
-  - GDELT API              → Jeopolitik olaylar/haberler (API key gerekmez)
-  - NewsData.io            → Bölgesel haberler (ücretsiz key)
-  - Commodities-API        → Emtia fiyatları yedek (ücretsiz key)
-  - Investpy (gelecek)     → Özel emtialar ve teknik sinyaller
+  - Yahoo Finance (yfinance) → Döviz kurları, emtia ETF'leri ve çelik futures
+  - GDELT API               → Jeopolitik olaylar/haberler (API key gerekmez)
+  - NewsData.io             → Bölgesel haberler (ücretsiz key)
+  - Commodities-API         → Emtia fiyatları yedek (ücretsiz key)
 """
 
 import time
@@ -116,80 +115,65 @@ async def _fallback_exchange_rates(base: str = "TRY") -> dict:
         }
 
 
-# ─── 2. Emtia Fiyatları (Yahoo Finance - Birincil) ────────────
+# ─── 2. Emtia Fiyatları (Yahoo Finance) ──────────────────────
 
-async def get_commodity_prices(symbols: list[str] | None = None) -> dict:
+# Yahoo Finance — ETF'ler + Çelik/Demir
+COMMODITY_SYMBOLS = {
+    "GLD": "Altın (Gold ETF)",
+    "SLV": "Gümüş (Silver ETF)",
+    "USO": "Petrol (Oil ETF)",
+    "UNG": "Doğalgaz (Natural Gas ETF)",
+    "CPER": "Bakır (Copper ETF)",
+    "SLX": "Çelik ETF (SLX)",
+    "HRC=F": "İnşaat Demiri / HRC Çelik Futures",
+}
+
+
+async def get_commodity_prices() -> dict:
     """Yahoo Finance'den güncel emtia fiyatlarını getir.
 
-    Çok daha güvenilir ve kapsamlı veri.
+    Altın, Gümüş, Petrol, Doğalgaz, Bakır ETF + Çelik ETF ve HRC Futures.
     """
-    if symbols is None:
-        # Satın alma için yaygın emtialar - Yahoo Finance ETF sembolleri
-        symbols = ["GLD", "SLV", "USO", "UNG", "CPER"]  # Gold ETF, Silver ETF, Oil ETF, Natural Gas ETF, Copper ETF
-
-    symbols_str = ",".join(symbols)
-    cache_key = f"commodities_yf_{symbols_str}"
+    cache_key = "commodities_yf"
     cached = _get_cached(cache_key, config.CACHE_COMMODITY_TTL)
     if cached:
         return cached
 
-    try:
-        result = {}
+    result = {}
 
-        # Commodity name mapping
-        commodity_names = {
-            "GLD": "GOLD_ETF",
-            "SLV": "SILVER_ETF",
-            "USO": "OIL_ETF",
-            "UNG": "NATURAL_GAS_ETF",
-            "CPER": "COPPER_ETF",
-        }
+    for symbol, label in COMMODITY_SYMBOLS.items():
+        try:
+            ticker = yf.Ticker(symbol)
+            data = ticker.history(period="1d")
+            if not data.empty:
+                latest_price = data['Close'].iloc[-1]
+                result[label] = {
+                    "price": round(float(latest_price), 2),
+                    "unit": "USD",
+                    "symbol": symbol,
+                    "source": "Yahoo Finance",
+                    "date": data.index[-1].strftime("%Y-%m-%d"),
+                }
+        except Exception as e:
+            logger.warning(f"Yahoo Finance {symbol} alınamadı: {e}")
 
-        for symbol in symbols:
-            try:
-                ticker = yf.Ticker(symbol)
-                data = ticker.history(period="1d")
-
-                if not data.empty:
-                    latest_price = data['Close'].iloc[-1]
-                    commodity_name = commodity_names.get(symbol, symbol)
-
-                    result[commodity_name] = {
-                        "price": round(float(latest_price), 2),
-                        "unit": "USD",
-                        "symbol": symbol,
-                        "source": "Yahoo Finance",
-                        "date": data.index[-1].strftime("%Y-%m-%d")
-                    }
-                    logger.debug(f"{commodity_name}: ${result[commodity_name]['price']}")
-
-            except Exception as e:
-                logger.warning(f"Yahoo Finance {symbol} alınamadı: {e}")
-                continue
-
-        _set_cache(cache_key, result)
-        return result
-
-    except Exception as e:
-        logger.warning(f"Yahoo Finance emtia fiyatları alınamadı: {e}")
-        # Fallback to Commodities-API
-        return await _fallback_commodity_prices(symbols)
+    _set_cache(cache_key, result)
+    return result
 
 
-async def _fallback_commodity_prices(symbols: list[str] | None = None) -> dict:
+async def _fallback_commodity_prices() -> dict:
     """Yahoo Finance başarısız olursa Commodities-API yedeği."""
     if not config.COMMODITIES_API_KEY or config.COMMODITIES_API_KEY.startswith("your_"):
         return {}
 
-    if symbols is None:
-        symbols = ["GOLD", "COPPER", "ALUMINUM", "BRENTOIL"]
+    fallback_symbols = ["GOLD", "COPPER", "ALUMINUM", "BRENTOIL"]
 
     try:
         url = "https://commodities-api.com/api/latest"
         params = {
             "access_key": config.COMMODITIES_API_KEY,
             "base": "USD",
-            "symbols": ",".join(symbols),
+            "symbols": ",".join(fallback_symbols),
         }
         async with aiohttp.ClientSession() as session:
             async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
@@ -315,7 +299,6 @@ async def get_regional_news(country: str = "tr", category: str = "business", max
 
 async def gather_intel(
     supplier_countries: list[str] | None = None,
-    relevant_commodities: list[str] | None = None,
     currency_base: str = "TRY"
 ) -> dict:
     """
@@ -348,9 +331,15 @@ async def gather_intel(
         for country in supplier_countries:
             queries.append(f"{country} trade economy risk geopolitical")
 
+    seen_titles = set()
     for q in queries[:3]:  # Rate limit koruması
         news = await get_geopolitical_news(query=q, max_results=5)
-        intel["geopolitical_alerts"].extend(news)
+        for article in news:
+            # Başlığa göre tekrarları filtrele
+            normalized = article["title"].strip().lower()
+            if normalized not in seen_titles:
+                seen_titles.add(normalized)
+                intel["geopolitical_alerts"].append(article)
 
     # 3. Bölgesel haberler
     countries = supplier_countries or ["tr"]
@@ -358,29 +347,8 @@ async def gather_intel(
         regional = await get_regional_news(country=country)
         intel["regional_news"].extend(regional)
 
-    # 4. Emtia fiyatları — Yahoo Finance (çok güvenilir)
-    if relevant_commodities:
-        # Convert commodity names to Yahoo symbols
-        yahoo_symbols = []
-        commodity_mapping = {
-            "GOLD": "GLD",
-            "SILVER": "SLV",
-            "OIL": "USO",
-            "COPPER": "CPER",
-            "NATURAL_GAS": "UNG"
-        }
-
-        for commodity in relevant_commodities:
-            symbol = commodity_mapping.get(commodity.upper(), None)
-            if symbol:
-                yahoo_symbols.append(symbol)
-
-        if yahoo_symbols:
-            intel["commodity_prices"] = await get_commodity_prices(yahoo_symbols)
-        else:
-            intel["commodity_prices"] = await get_commodity_prices()
-    else:
-        intel["commodity_prices"] = await get_commodity_prices()
+    # 4. Emtia fiyatları — Investpy + Yahoo Finance (çelik/demir dahil)
+    intel["commodity_prices"] = await get_commodity_prices()
 
     return intel
 
