@@ -83,6 +83,33 @@
 
         <div class="results-content" id="resultsContent">
             {% if process.status == 'completed' and process.comparison %}
+            <!-- ─── Yönetici Özeti Kartı (tabs üstünde) ─── -->
+            <div class="exec-summary-card" id="execSummaryCard" style="display:none; margin: 20px 20px 0;">
+                <div class="exec-summary-header">
+                    <span class="exec-badge">⚡</span>
+                    <h3>Yönetici Özeti</h3>
+                    <span class="exec-subtitle">Karar alıcı için hazırlandı</span>
+                </div>
+                <div class="exec-summary-body">
+                    <div class="exec-summary-item">
+                        <span class="exec-item-label">🏆 Önerilen Teklif</span>
+                        <span class="exec-item-value highlight" id="execWinner">—</span>
+                    </div>
+                    <div class="exec-summary-item">
+                        <span class="exec-item-label">⚠️ Kritik Uyarı</span>
+                        <span class="exec-item-value warning" id="execWarning">—</span>
+                    </div>
+                    <div class="exec-summary-item">
+                        <span class="exec-item-label">📌 Kısa Gerekçe</span>
+                        <span class="exec-item-value" id="execReason">—</span>
+                    </div>
+                    <div class="exec-summary-item">
+                        <span class="exec-item-label">🥈 Alternatif</span>
+                        <span class="exec-item-value alt" id="execAlt">—</span>
+                    </div>
+                </div>
+            </div>
+
             <!-- Teklif Çıkarmaları Tabı -->
             <div class="tabs">
                 <button class="tab active" data-tab="comparison">📋 Karşılaştırma & Öneri</button>
@@ -93,10 +120,60 @@
             <div class="tab-content active" id="tab-comparison">
                 <div class="markdown-body" id="comparisonContent"></div>
                 <script>
-                    document.getElementById('comparisonContent').innerHTML =
-                        marked.parse({{ process.comparison | tojson }});
+                    (function() {
+                        const raw = {{ process.comparison | tojson }};
+
+                        // ── Yönetici Özeti bölümünü ayrıştır ──────────────────────────
+                        function parseExecSummary(text) {
+                            // "### 0. YÖNETİCİ ÖZETİ" başlığını bul
+                            const execRegex = /###\s*0\.\s*YÖNETİCİ\s*ÖZETİ([\s\S]*?)(?=###\s*1\.|$)/i;
+                            const match = text.match(execRegex);
+                            if (!match) return null;
+                            const block = match[1];
+
+                            function extractLine(icon) {
+                                // Bold label: "**🏆 Önerilen Teklif:**" veya "- **🏆 ...**"
+                                const re = new RegExp(
+                                    '[-*]?\\s*\\*\\*' + icon.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+                                    '[^*]*\\*\\*[:\\s]*([^\\n]+)', 'i'
+                                );
+                                const m = block.match(re);
+                                return m ? m[1].trim().replace(/^\*+|\*+$/g, '') : null;
+                            }
+
+                            return {
+                                winner:  extractLine('🏆'),
+                                reason:  extractLine('📌'),
+                                warning: extractLine('⚠️'),
+                                alt:     extractLine('🥈'),
+                            };
+                        }
+
+                        // ── Exec summary kartını doldur ────────────────────────────────
+                        const summary = parseExecSummary(raw);
+                        if (summary && (summary.winner || summary.reason)) {
+                            document.getElementById('execSummaryCard').style.display = '';
+                            if (summary.winner)  document.getElementById('execWinner').textContent  = summary.winner;
+                            if (summary.reason)  document.getElementById('execReason').textContent  = summary.reason;
+                            if (summary.warning) document.getElementById('execWarning').textContent = summary.warning;
+                            else document.getElementById('execWarning').textContent = 'Belirtilmedi';
+                            if (summary.alt)     document.getElementById('execAlt').textContent     = summary.alt;
+                            else document.getElementById('execAlt').textContent = 'Belirtilmedi';
+                        }
+
+                        // ── Yönetici Özeti bölümünü ana markdown'dan çıkart ───────────
+                        const withoutExec = raw.replace(
+                            /###\s*0\.\s*YÖNETİCİ\s*ÖZETİ[\s\S]*?(?=###\s*1\.)/i,
+                            ''
+                        );
+
+                        // ── Kalan markdown'ı render et ─────────────────────────────────
+                        document.getElementById('comparisonContent').innerHTML =
+                            marked.parse(withoutExec);
+                    })();
                 </script>
             </div>
+
 
             <div class="tab-content" id="tab-extractions">
                 {% for ext in process.extractions %}
