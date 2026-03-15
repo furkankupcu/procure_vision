@@ -3,7 +3,6 @@
 Güçlü ve güvenilir veri kaynakları kullanarak piyasa istihbaratı sağlar:
   - Yahoo Finance (yfinance) → Döviz kurları, emtia ETF'leri ve çelik futures
   - GDELT API               → Jeopolitik olaylar/haberler (API key gerekmez)
-  - NewsData.io             → Bölgesel haberler (ücretsiz key)
   - Commodities-API         → Emtia fiyatları yedek (ücretsiz key)
 """
 
@@ -247,54 +246,6 @@ async def get_geopolitical_news(query: str = "trade war sanctions shipping route
         return []
 
 
-# ─── 4. Bölgesel Haberler (NewsData.io) ────────────────────────
-
-async def get_regional_news(country: str = "tr", category: str = "business", max_results: int = 5) -> list:
-    """NewsData.io'dan bölgesel haberler al."""
-    if not config.NEWSDATA_API_KEY or config.NEWSDATA_API_KEY.startswith("your_"):
-        logger.info("NewsData.io API key yapılandırılmamış, atlanıyor.")
-        return []
-
-    cache_key = f"newsdata_{country}_{category}"
-    cached = _get_cached(cache_key, config.CACHE_NEWS_TTL)
-    if cached:
-        return cached
-
-    try:
-        url = "https://newsdata.io/api/1/latest"
-        params = {
-            "apikey": config.NEWSDATA_API_KEY,
-            "country": country,
-            "category": category,
-            "language": "tr,en",
-            "size": max_results,
-        }
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                resp.raise_for_status()
-                data = await resp.json()
-
-        articles = []
-        for item in data.get("results", [])[:max_results]:
-            articles.append({
-                "title": item.get("title", ""),
-                "description": item.get("description", ""),
-                "url": item.get("link", ""),
-                "country": country,
-                "category": category,
-                "date": item.get("pubDate", ""),
-                "source": item.get("source_name", ""),
-                "origin": "NewsData.io"
-            })
-
-        _set_cache(cache_key, articles)
-        return articles
-
-    except Exception as e:
-        logger.warning(f"NewsData.io verileri alınamadı: {e}")
-        return []
-
-
 # ─── Birleşik İstihbarat ───────────────────────────────────────
 
 async def gather_intel(
@@ -310,11 +261,10 @@ async def gather_intel(
         "timestamp": datetime.now().isoformat(),
         "exchange_rates": {},
         "geopolitical_alerts": [],
-        "regional_news": [],
         "commodity_prices": {},
         "data_sources": {
             "primary": "Yahoo Finance (yfinance)",
-            "fallbacks": ["frankfurter.app", "GDELT", "NewsData.io", "Commodities-API"]
+            "fallbacks": ["frankfurter.app", "GDELT", "Commodities-API"]
         }
     }
 
@@ -341,13 +291,7 @@ async def gather_intel(
                 seen_titles.add(normalized)
                 intel["geopolitical_alerts"].append(article)
 
-    # 3. Bölgesel haberler
-    countries = supplier_countries or ["tr"]
-    for country in countries[:3]:
-        regional = await get_regional_news(country=country)
-        intel["regional_news"].extend(regional)
-
-    # 4. Emtia fiyatları — Investpy + Yahoo Finance (çelik/demir dahil)
+    # 3. Emtia fiyatları — Yahoo Finance (çelik/demir dahil)
     intel["commodity_prices"] = await get_commodity_prices()
 
     return intel
