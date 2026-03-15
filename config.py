@@ -9,8 +9,14 @@ load_dotenv()
 # Proje kök dizini
 BASE_DIR = Path(__file__).resolve().parent
 
-# Dosya yükleme
-UPLOAD_FOLDER = BASE_DIR / os.getenv("UPLOAD_FOLDER", "uploads")
+# Vercel ortam kontrolü
+IS_VERCEL = bool(os.getenv("VERCEL"))
+
+# Dosya yükleme — Vercel'de /tmp kullanılır (read-only filesystem)
+if IS_VERCEL:
+    UPLOAD_FOLDER = Path("/tmp/uploads")
+else:
+    UPLOAD_FOLDER = BASE_DIR / os.getenv("UPLOAD_FOLDER", "uploads")
 UPLOAD_FOLDER.mkdir(exist_ok=True)
 ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".xls", ".docx", ".doc"}
 MAX_FILE_SIZE_MB = 50
