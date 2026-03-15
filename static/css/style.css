@@ -277,6 +277,7 @@ a {
 }
 
 .process-card {
+    position: relative;
     background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: var(--radius);
@@ -290,6 +291,37 @@ a {
     border-color: var(--border-active);
     transform: translateY(-2px);
     box-shadow: var(--shadow);
+}
+
+.process-card .card-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+}
+
+.btn-card-delete {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 6px;
+    cursor: pointer;
+    color: var(--text-muted);
+    opacity: 0;
+    transition: var(--transition);
+    z-index: 2;
+}
+
+.process-card:hover .btn-card-delete {
+    opacity: 1;
+}
+
+.btn-card-delete:hover {
+    color: var(--danger);
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.3);
 }
 
 .card-header {
