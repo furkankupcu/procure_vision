@@ -131,27 +131,59 @@ en uygun teklifi belirle.
 
 ---
 
-Aşağıdaki formatta detaylı bir analiz raporu oluştur:
+Aşağıdaki formatta detaylı bir analiz raporu oluştur. SIRALAMA ÖNEMLİ — bölümleri tam bu sırayla yaz:
+
+### 0. YÖNETİCİ ÖZETİ
+> Bu bölüm karar alıcı için tasarlanmıştır. Teknik detaylara girmeden, doğrudan sonuca odaklan.
+
+- **🏆 Önerilen Teklif:** [Firma adı] — [Toplam fiyat ve para birimi]
+- **📌 Kısa Gerekçe:** En fazla 2-3 cümle. Neden bu firma? (fiyat, teslimat süresi, güvenilirlik, kur avantajı vb.)
+- **⚠️ Kritik Uyarı:** Varsa en önemli tek risk veya dikkat edilmesi gereken husus.
+- **🥈 Alternatif:** [İkinci firma adı] — eğer birinci firma tercih edilmezse.
+
+---
 
 ### 1. KARŞILAŞTIRMA TABLOSU
 Tüm teklifleri yan yana karşılaştıran bir tablo oluştur. Kolonlar:
 Firma | Toplam Fiyat (orijinal) | Toplam Fiyat (TRY) | Teslimat Süresi | Ödeme Koşulları | Konum | Puan (100 üzerinden)
 
+---
+
 ### 2. DETAYLI ANALİZ
-Her teklif için:
-- Güçlü yönler
-- Zayıf yönler / riskler
-- Fiyat rekabetçiliği (kur dönüşümü dahil)
-- Lojistik risk değerlendirmesi (bölgesel istikrar, ticaret rotaları, ulaşım)
-- Emtia fiyat trendinin etkisi
+Her teklif için aşağıdaki YAPIyı AYNEN kullan. Düz metin YAZMA, madde listesi kullan:
+
+#### [Firma Adı]
+
+**✅ Güçlü Yönler**
+- [madde 1]
+- [madde 2]
+- ...
+
+**⚠️ Zayıf Yönler / Riskler**
+- [madde 1]
+- [madde 2]
+- ...
+
+**💱 Fiyat Rekabetçiliği**
+- Kur dönüşümü dahil değerlendirme ve rakiplere göre fiyat konumu.
+
+**🚢 Lojistik Risk**
+- Bölgesel istikrar, ticaret rotaları, ulaşım değerlendirmesi.
+
+**📈 Emtia Fiyat Trendi**
+- İlgili emtia fiyat trendinin bu teklife etkisi.
+
+---
 
 ### 3. RİSK DEĞERLENDİRMESİ
-- Jeopolitik riskler (savaş, yaptırım, ticaret kısıtlamaları)
-- Kur riski
-- Tedarik zinciri riskleri
-- Lojistik/rota riskleri
+- **🌍 Jeopolitik Riskler:** Savaş, yaptırım, ticaret kısıtlamaları
+- **💹 Kur Riski:** Kur oynaklığı ve korunma önerileri
+- **🔗 Tedarik Zinciri Riskleri:** Tedarikçi güvenilirliği, alternatif kaynaklar
+- **🚛 Lojistik/Rota Riskleri:** Taşıma süreleri ve alternatif rotalar
 
-### 4. ÖNERİ
+---
+
+### 4. SONUÇ VE ÖNERİ
 - **En uygun teklif:** [Firma adı]
 - **Neden:** Detaylı gerekçe
 - **Dikkat edilmesi gerekenler:** Uyarılar ve öneriler
