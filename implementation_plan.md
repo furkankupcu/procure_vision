@@ -9,7 +9,7 @@ Satın alma süreçlerinde gelen teklifleri (PDF, Excel, Word) analiz eden, kar�
 
 > [!NOTE]
 > **Ücretsiz API'ler:**
-> - **Döviz kuru:** [frankfurter.app](https://frankfurter.dev) — API key gerektirmez, ECB verileri, 100+ para birimi
+> - **Döviz kuru:** [Yahoo Finance](https://finance.yahoo.com) — API key gerektirmez, gerçek zamanlı veriler, 150+ para birimi
 > - **AI:** Google Gemini free tier — günlük 1500 istek (MVP için yeterli)
 
 ---
@@ -35,7 +35,7 @@ Satın alma süreçlerinde gelen teklifleri (PDF, Excel, Word) analiz eden, kar�
 │  │  ├── FileParser (PDF/Excel/Word → text)  │ │
 │  │  ├── AIAnalyzer (Gemini 3.1 Flash Lite)   │ │
 │  │  ├── IntelService (Piyasa İstihbaratı)   │ │
-│  │  │   ├─ Döviz (frankfurter.app)          │ │
+│  │  │   ├─ Döviz (Yahoo Finance)          │ │
 │  │  │   ├─ Haberler (GDELT + NewsData.io)  │ │
 │  │  │   └─ Emtia (Commodities-API)        │ │
 │  │  └── ProcessManager (In-memory store)    │ │
@@ -163,7 +163,7 @@ Teklif analizine bölgesel, ekonomik ve jeopolitik bağlam kazandıran istihbara
 
 | Kaynak | API | Ücretsiz Limit | API Key | Veri |
 |---|---|---|---|---|
-| **Döviz Kuru** | [frankfurter.app](https://frankfurter.dev) | Sınırsız | ✗ Gerekmez | ECB verileri, 30+ para birimi |
+| **Döviz Kuru** | [Yahoo Finance](https://finance.yahoo.com) | Sınırsız | ✗ Gerekmez | Gerçek zamanlı veriler, 150+ para birimi |
 | **Jeopolitik Haberler** | [GDELT API](https://www.gdeltproject.org/) | Sınırsız | ✗ Gerekmez | Dünya çapında olay/haber takibi, bölgesel risk |
 | **Bölgesel Haberler** | [NewsData.io](https://newsdata.io/) | 200 istek/gün | ✓ Ücretsiz key | Ülke/kategori bazında haber, Türkçe destek |
 | **Emtia Fiyatları** | [Commodities-API](https://commodities-api.com/) | 100 istek/ay | ✓ Ücretsiz key | 600+ emtia (metal, petrol, tarım) |
@@ -171,7 +171,7 @@ Teklif analizine bölgesel, ekonomik ve jeopolitik bağlam kazandıran istihbara
 **Veri Toplama Akışı:**
 ```
 ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-│ frankfurter.app │  │   GDELT API    │  │  NewsData.io   │  │ Commodities   │
+│ Yahoo Finance  │  │   GDELT API    │  │  NewsData.io   │  │ Commodities   │
 │     Döviz       │  │   Jeopolitik   │  │  Bölgesel      │  │     Emtia      │
 └────────┬────────┘  └────────┬────────┘  └────────┬────────┘  └────────┬────────┘
          └──────────┴──────────┼──────────┘

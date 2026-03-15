@@ -1,10 +1,11 @@
 """ProcureVision — Piyasa İstihbarat Servisi (Market Intelligence)
 
-4 ücretsiz API'den veri toplayarak AI analizine bağlam sağlar:
-  - frankfurter.app  → Döviz kurları (API key gerekmez)
-  - GDELT API        → Jeopolitik olaylar/haberler (API key gerekmez)
-  - NewsData.io      → Bölgesel haberler (ücretsiz key)
-  - Commodities-API  → Emtia fiyatları (ücretsiz key)
+Güçlü ve güvenilir veri kaynakları kullanarak piyasa istihbaratı sağlar:
+  - Yahoo Finance (yfinance) → Döviz kurları ve emtia fiyatları (çok güvenilir)
+  - GDELT API              → Jeopolitik olaylar/haberler (API key gerekmez)
+  - NewsData.io            → Bölgesel haberler (ücretsiz key)
+  - Commodities-API        → Emtia fiyatları yedek (ücretsiz key)
+  - Investpy (gelecek)     → Özel emtialar ve teknik sinyaller
 """
 
 import time
@@ -13,6 +14,7 @@ from typing import Optional
 from datetime import datetime
 
 import aiohttp
+import yfinance as yf
 
 import config
 
@@ -35,34 +37,76 @@ def _set_cache(key: str, data: dict):
     _cache[key] = {"data": data, "ts": time.time()}
 
 
-# ─── 1. Döviz Kurları (frankfurter.app) ────────────────────────
+# ─── 1. Döviz Kurları (Yahoo Finance - Çok Güvenilir) ────────
 
 async def get_exchange_rates(base: str = "TRY") -> dict:
-    """Güncel döviz kurlarını getir."""
+    """Yahoo Finance'den güncel döviz kurlarını getir.
+
+    Çok daha güvenilir ve güncel veri sağlar.
+    """
     cache_key = f"currency_{base}"
     cached = _get_cached(cache_key, config.CACHE_CURRENCY_TTL)
     if cached:
         return cached
 
     try:
-        # frankfurter.app ECB verileri kullanır
+        rates = {}
+
+        # Ana para birimleri
+        currency_pairs = {
+            "USD": f"{base}USD=X" if base != "USD" else None,
+            "EUR": f"{base}EUR=X" if base != "EUR" else None,
+            "GBP": f"{base}GBP=X" if base != "GBP" else None,
+            "CHF": f"{base}CHF=X" if base != "CHF" else None,
+        }
+
+        for currency, ticker_symbol in currency_pairs.items():
+            if ticker_symbol:
+                try:
+                    ticker = yf.Ticker(ticker_symbol)
+                    # Son 1 günün verisini al
+                    data = ticker.history(period="1d")
+                    if not data.empty:
+                        # En son kapanış fiyatı
+                        latest_price = data['Close'].iloc[-1]
+                        rates[currency] = round(float(latest_price), 4)
+                        logger.debug(f"{base}/{currency}: {rates[currency]}")
+                except Exception as e:
+                    logger.warning(f"Yahoo Finance {ticker_symbol} alınamadı: {e}")
+                    continue
+
+        result = {
+            "base": base,
+            "date": datetime.now().strftime("%Y-%m-%d"),
+            "rates": rates,
+            "source": "Yahoo Finance (yfinance)"
+        }
+        _set_cache(cache_key, result)
+        return result
+
+    except Exception as e:
+        logger.warning(f"Yahoo Finance döviz kurları alınamadı: {e}")
+        # Fallback to frankfurter.app
+        return await _fallback_exchange_rates(base)
+
+
+async def _fallback_exchange_rates(base: str = "TRY") -> dict:
+    """Yahoo Finance başarısız olursa frankfurter.app yedeği."""
+    try:
         url = f"https://api.frankfurter.dev/v1/latest?from={base}"
         async with aiohttp.ClientSession() as session:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 resp.raise_for_status()
                 data = await resp.json()
 
-        result = {
+        return {
             "base": data.get("base", base),
             "date": data.get("date", ""),
             "rates": data.get("rates", {}),
-            "source": "frankfurter.app (ECB)"
+            "source": "frankfurter.app (fallback)"
         }
-        _set_cache(cache_key, result)
-        return result
-
     except Exception as e:
-        logger.warning(f"Döviz kuru alınamadı: {e}")
+        logger.error(f"Fallback döviz kuru alınamadı: {e}")
         return {
             "base": base,
             "date": datetime.now().strftime("%Y-%m-%d"),
@@ -72,7 +116,110 @@ async def get_exchange_rates(base: str = "TRY") -> dict:
         }
 
 
-# ─── 2. Jeopolitik Haberler (GDELT API) ────────────────────────
+# ─── 2. Emtia Fiyatları (Yahoo Finance - Birincil) ────────────
+
+async def get_commodity_prices(symbols: list[str] | None = None) -> dict:
+    """Yahoo Finance'den güncel emtia fiyatlarını getir.
+
+    Çok daha güvenilir ve kapsamlı veri.
+    """
+    if symbols is None:
+        # Satın alma için yaygın emtialar - Yahoo Finance ETF sembolleri
+        symbols = ["GLD", "SLV", "USO", "UNG", "CPER"]  # Gold ETF, Silver ETF, Oil ETF, Natural Gas ETF, Copper ETF
+
+    symbols_str = ",".join(symbols)
+    cache_key = f"commodities_yf_{symbols_str}"
+    cached = _get_cached(cache_key, config.CACHE_COMMODITY_TTL)
+    if cached:
+        return cached
+
+    try:
+        result = {}
+
+        # Commodity name mapping
+        commodity_names = {
+            "GLD": "GOLD_ETF",
+            "SLV": "SILVER_ETF",
+            "USO": "OIL_ETF",
+            "UNG": "NATURAL_GAS_ETF",
+            "CPER": "COPPER_ETF",
+        }
+
+        for symbol in symbols:
+            try:
+                ticker = yf.Ticker(symbol)
+                data = ticker.history(period="1d")
+
+                if not data.empty:
+                    latest_price = data['Close'].iloc[-1]
+                    commodity_name = commodity_names.get(symbol, symbol)
+
+                    result[commodity_name] = {
+                        "price": round(float(latest_price), 2),
+                        "unit": "USD",
+                        "symbol": symbol,
+                        "source": "Yahoo Finance",
+                        "date": data.index[-1].strftime("%Y-%m-%d")
+                    }
+                    logger.debug(f"{commodity_name}: ${result[commodity_name]['price']}")
+
+            except Exception as e:
+                logger.warning(f"Yahoo Finance {symbol} alınamadı: {e}")
+                continue
+
+        _set_cache(cache_key, result)
+        return result
+
+    except Exception as e:
+        logger.warning(f"Yahoo Finance emtia fiyatları alınamadı: {e}")
+        # Fallback to Commodities-API
+        return await _fallback_commodity_prices(symbols)
+
+
+async def _fallback_commodity_prices(symbols: list[str] | None = None) -> dict:
+    """Yahoo Finance başarısız olursa Commodities-API yedeği."""
+    if not config.COMMODITIES_API_KEY or config.COMMODITIES_API_KEY.startswith("your_"):
+        return {}
+
+    if symbols is None:
+        symbols = ["GOLD", "COPPER", "ALUMINUM", "BRENTOIL"]
+
+    try:
+        url = "https://commodities-api.com/api/latest"
+        params = {
+            "access_key": config.COMMODITIES_API_KEY,
+            "base": "USD",
+            "symbols": ",".join(symbols),
+        }
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                resp.raise_for_status()
+                data = await resp.json()
+
+        if not data.get("success"):
+            return {}
+
+        rates = data.get("data", {}).get("rates", {})
+        result = {}
+        for symbol, rate in rates.items():
+            try:
+                price = round(1 / float(rate), 2) if float(rate) > 0 else 0
+                result[symbol] = {
+                    "price": price,
+                    "unit": "USD",
+                    "source": "Commodities-API (fallback)"
+                }
+            except (ValueError, ZeroDivisionError):
+                continue
+
+        return result
+
+    except Exception as e:
+        logger.warning(f"Fallback emtia fiyatları alınamadı: {e}")
+        return {}
+
+
+# ─── 3. Jeopolitik Haberler (GDELT API) ────────────────────────
 
 async def get_geopolitical_news(query: str = "trade war sanctions shipping route", max_results: int = 10) -> list:
     """GDELT API'den jeopolitik haber/olay verisi al."""
@@ -116,7 +263,7 @@ async def get_geopolitical_news(query: str = "trade war sanctions shipping route
         return []
 
 
-# ─── 3. Bölgesel Haberler (NewsData.io) ────────────────────────
+# ─── 4. Bölgesel Haberler (NewsData.io) ────────────────────────
 
 async def get_regional_news(country: str = "tr", category: str = "business", max_results: int = 5) -> list:
     """NewsData.io'dan bölgesel haberler al."""
@@ -148,6 +295,7 @@ async def get_regional_news(country: str = "tr", category: str = "business", max
             articles.append({
                 "title": item.get("title", ""),
                 "description": item.get("description", ""),
+                "url": item.get("link", ""),
                 "country": country,
                 "category": category,
                 "date": item.get("pubDate", ""),
@@ -163,62 +311,6 @@ async def get_regional_news(country: str = "tr", category: str = "business", max
         return []
 
 
-# ─── 4. Emtia Fiyatları (Commodities-API) ─────────────────────
-
-async def get_commodity_prices(symbols: list[str] | None = None) -> dict:
-    """Güncel emtia fiyatlarını getir."""
-    if not config.COMMODITIES_API_KEY or config.COMMODITIES_API_KEY.startswith("your_"):
-        logger.info("Commodities-API key yapılandırılmamış, atlanıyor.")
-        return {}
-
-    if symbols is None:
-        # Satın alma için yaygın emtialar
-        symbols = ["STEEL", "COPPER", "ALUMINUM", "BRENTOIL", "GOLD"]
-
-    symbols_str = ",".join(symbols)
-    cache_key = f"commodities_{symbols_str}"
-    cached = _get_cached(cache_key, config.CACHE_COMMODITY_TTL)
-    if cached:
-        return cached
-
-    try:
-        url = "https://commodities-api.com/api/latest"
-        params = {
-            "access_key": config.COMMODITIES_API_KEY,
-            "base": "USD",
-            "symbols": symbols_str,
-        }
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                resp.raise_for_status()
-                data = await resp.json()
-
-        if not data.get("success"):
-            logger.warning(f"Commodities-API hatası: {data.get('error', {})}")
-            return {}
-
-        rates = data.get("data", {}).get("rates", {})
-        result = {}
-        for symbol, rate in rates.items():
-            try:
-                # API ters oran veriyor (1 emtia = X USD)
-                price = round(1 / float(rate), 2) if float(rate) > 0 else 0
-                result[symbol] = {
-                    "price": price,
-                    "unit": "USD",
-                    "source": "Commodities-API"
-                }
-            except (ValueError, ZeroDivisionError):
-                continue
-
-        _set_cache(cache_key, result)
-        return result
-
-    except Exception as e:
-        logger.warning(f"Emtia fiyatları alınamadı: {e}")
-        return {}
-
-
 # ─── Birleşik İstihbarat ───────────────────────────────────────
 
 async def gather_intel(
@@ -228,6 +320,7 @@ async def gather_intel(
 ) -> dict:
     """
     Tüm istihbarat kaynaklarından veri toplayarak birleşik rapor oluştur.
+    Yahoo Finance öncelikli, API'ler yedek olarak kullanılır.
     Bu rapor AI'a analiz bağlamı olarak gönderilir.
     """
     intel = {
@@ -236,19 +329,24 @@ async def gather_intel(
         "geopolitical_alerts": [],
         "regional_news": [],
         "commodity_prices": {},
+        "data_sources": {
+            "primary": "Yahoo Finance (yfinance)",
+            "fallbacks": ["frankfurter.app", "GDELT", "NewsData.io", "Commodities-API"]
+        }
     }
 
-    # 1. Döviz kurları
+    # 1. Döviz kurları — Yahoo Finance (çok güvenilir)
     intel["exchange_rates"] = await get_exchange_rates(currency_base)
 
     # 2. Jeopolitik haberler — ticaret, savaş, lojistik riskleri
     queries = [
         "trade war sanctions shipping route disruption",
-        "supply chain crisis logistics",
+        "supply chain crisis logistics risk",
+        "commodity price volatility market disruption"
     ]
     if supplier_countries:
         for country in supplier_countries:
-            queries.append(f"{country} trade economy risk")
+            queries.append(f"{country} trade economy risk geopolitical")
 
     for q in queries[:3]:  # Rate limit koruması
         news = await get_geopolitical_news(query=q, max_results=5)
@@ -260,10 +358,29 @@ async def gather_intel(
         regional = await get_regional_news(country=country)
         intel["regional_news"].extend(regional)
 
-    # 4. Emtia fiyatları
+    # 4. Emtia fiyatları — Yahoo Finance (çok güvenilir)
     if relevant_commodities:
-        intel["commodity_prices"] = await get_commodity_prices(relevant_commodities)
+        # Convert commodity names to Yahoo symbols
+        yahoo_symbols = []
+        commodity_mapping = {
+            "GOLD": "GLD",
+            "SILVER": "SLV",
+            "OIL": "USO",
+            "COPPER": "CPER",
+            "NATURAL_GAS": "UNG"
+        }
+
+        for commodity in relevant_commodities:
+            symbol = commodity_mapping.get(commodity.upper(), None)
+            if symbol:
+                yahoo_symbols.append(symbol)
+
+        if yahoo_symbols:
+            intel["commodity_prices"] = await get_commodity_prices(yahoo_symbols)
+        else:
+            intel["commodity_prices"] = await get_commodity_prices()
     else:
         intel["commodity_prices"] = await get_commodity_prices()
 
     return intel
+
