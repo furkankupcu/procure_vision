@@ -34,4 +34,4 @@ Tarayıcıda: http://localhost:8000
 - **Backend:** FastAPI + Python
 - **AI:** Google Gemini (gemini-3.1-flash-lite-preview)
 - **Frontend:** HTML/CSS/JS (koyu tema)
-- **API'ler:** frankfurter.app, GDELT, NewsData.io, Commodities-API
+- **API'ler:** Yahoo Finance (yfinance), GDELT, NewsData.io, Commodities-API (yedek)
