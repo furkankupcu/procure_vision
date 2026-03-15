@@ -17,6 +17,9 @@ env/
 # Uploads
 uploads/
 
+# Process data (local JSON store)
+data/
+
 # IDE
 .vscode/
 .idea/
