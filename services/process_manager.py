@@ -1,44 +1,134 @@
-"""ProcureVision — Süreç Yönetimi (JSON Dosya Tabanlı)
+"""ProcureVision — Süreç Yönetimi
 
-Süreç verilerini JSON dosyaları olarak saklar.
-Vercel'de /tmp, lokalde data/ klasörü kullanılır.
+Depolama stratejisi:
+  1. Upstash Redis varsa → Redis (Vercel'de kalıcı)
+  2. Yoksa → JSON dosyaları (lokal geliştirme)
 """
 
 import json
 import uuid
+import logging
+import urllib.request
+import urllib.error
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 import config
 
-# Depolama dizini
+logger = logging.getLogger(__name__)
+
+# ─── Redis Helper (Upstash REST API — ek paket gerektirmez) ───
+
+_REDIS_URL = config.UPSTASH_REDIS_REST_URL
+_REDIS_TOKEN = config.UPSTASH_REDIS_REST_TOKEN
+_USE_REDIS = bool(_REDIS_URL and _REDIS_TOKEN)
+
+
+def _redis_cmd(*args):
+    """Upstash REST API üzerinden Redis komutu çalıştır."""
+    req = urllib.request.Request(
+        _REDIS_URL,
+        data=json.dumps(list(args)).encode(),
+        headers={
+            "Authorization": f"Bearer {_REDIS_TOKEN}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read())["result"]
+
+
+# ─── JSON Dosya Fallback (lokal geliştirme) ───
+
 _DATA_DIR = Path("/tmp/procurevision_data") if config.IS_VERCEL else (config.BASE_DIR / "data")
 _DATA_DIR.mkdir(exist_ok=True)
 
 
-def _process_path(process_id: str) -> Path:
-    """Süreç JSON dosya yolu."""
+def _json_path(process_id: str) -> Path:
     return _DATA_DIR / f"{process_id}.json"
 
 
+# ─── CRUD (Redis öncelikli, JSON fallback) ───
+
 def _save(process: dict):
-    """Süreci JSON dosyasına kaydet."""
-    _process_path(process["id"]).write_text(
-        json.dumps(process, ensure_ascii=False, default=str), encoding="utf-8"
-    )
+    """Süreci kaydet."""
+    data = json.dumps(process, ensure_ascii=False, default=str)
+    if _USE_REDIS:
+        try:
+            _redis_cmd("SET", f"process:{process['id']}", data)
+            return
+        except Exception as e:
+            logger.warning(f"Redis SET hatası, JSON fallback: {e}")
+    _json_path(process["id"]).write_text(data, encoding="utf-8")
 
 
 def _load(process_id: str) -> Optional[dict]:
-    """Süreç JSON dosyasından oku."""
-    path = _process_path(process_id)
-    if not path.exists():
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return None
+    """Süreci yükle."""
+    if _USE_REDIS:
+        try:
+            result = _redis_cmd("GET", f"process:{process_id}")
+            if result:
+                return json.loads(result)
+            return None
+        except Exception as e:
+            logger.warning(f"Redis GET hatası, JSON fallback: {e}")
 
+    path = _json_path(process_id)
+    if path.exists():
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            pass
+    return None
+
+
+def _delete_store(process_id: str) -> bool:
+    """Süreç verisini sil."""
+    deleted = False
+    if _USE_REDIS:
+        try:
+            result = _redis_cmd("DEL", f"process:{process_id}")
+            deleted = result and int(result) > 0
+        except Exception as e:
+            logger.warning(f"Redis DEL hatası: {e}")
+
+    path = _json_path(process_id)
+    if path.exists():
+        path.unlink()
+        deleted = True
+    return deleted
+
+
+def _list_all() -> list[dict]:
+    """Tüm süreçleri yükle."""
+    processes = []
+
+    if _USE_REDIS:
+        try:
+            keys = _redis_cmd("KEYS", "process:*")
+            if keys:
+                for key in keys:
+                    try:
+                        data = _redis_cmd("GET", key)
+                        if data:
+                            processes.append(json.loads(data))
+                    except Exception:
+                        continue
+            return processes
+        except Exception as e:
+            logger.warning(f"Redis KEYS hatası, JSON fallback: {e}")
+
+    for path in _DATA_DIR.glob("*.json"):
+        try:
+            processes.append(json.loads(path.read_text(encoding="utf-8")))
+        except (json.JSONDecodeError, KeyError, OSError):
+            continue
+    return processes
+
+
+# ─── Public API ───────────────────────────────────────────────
 
 def create_process(
     name: str,
@@ -56,13 +146,13 @@ def create_process(
         "budget": budget,
         "budget_currency": budget_currency,
         "description": description,
-        "status": "draft",  # draft → analyzing → completed
+        "status": "draft",
         "created_at": datetime.now().isoformat(),
-        "files": [],           # Yüklenen dosya bilgileri
-        "extractions": [],     # AI çıkarma sonuçları (her dosya için)
-        "comparison": "",      # AI karşılaştırma/öneri raporu (markdown)
-        "intel_data": None,    # Piyasa istihbaratı snapshot
-        "trust_data": None,    # Firma güven analizi sonuçları
+        "files": [],
+        "extractions": [],
+        "comparison": "",
+        "intel_data": None,
+        "trust_data": None,
     }
     _save(process)
     return process
@@ -76,9 +166,8 @@ def get_process(process_id: str) -> Optional[dict]:
 def list_processes() -> list[dict]:
     """Tüm süreçleri listele (özet bilgilerle)."""
     result = []
-    for path in _DATA_DIR.glob("*.json"):
+    for p in _list_all():
         try:
-            p = json.loads(path.read_text(encoding="utf-8"))
             result.append({
                 "id": p["id"],
                 "name": p["name"],
@@ -86,12 +175,11 @@ def list_processes() -> list[dict]:
                 "deadline": p["deadline"],
                 "budget": p["budget"],
                 "budget_currency": p["budget_currency"],
-                "file_count": len(p["files"]),
+                "file_count": len(p.get("files", [])),
                 "created_at": p["created_at"],
             })
-        except (json.JSONDecodeError, KeyError, OSError):
+        except KeyError:
             continue
-    # En yeni ilk sırada
     result.sort(key=lambda x: x["created_at"], reverse=True)
     return result
 
@@ -153,8 +241,4 @@ def delete_file_from_process(process_id: str, file_id: str) -> bool:
 
 def delete_process(process_id: str) -> bool:
     """Süreci sil."""
-    path = _process_path(process_id)
-    if path.exists():
-        path.unlink()
-        return True
-    return False
+    return _delete_store(process_id)

@@ -34,6 +34,10 @@ COMMODITIES_API_KEY = os.getenv("COMMODITIES_API_KEY", "")
 # Tavily AI (Firma güven araştırması)
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
 
+# Upstash Redis (Vercel kalıcı depolama)
+UPSTASH_REDIS_REST_URL = os.getenv("UPSTASH_REDIS_REST_URL", "")
+UPSTASH_REDIS_REST_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
+
 # Cache süreleri (saniye)
 CACHE_CURRENCY_TTL = 3600       # 1 saat
 CACHE_NEWS_TTL = 1800           # 30 dakika

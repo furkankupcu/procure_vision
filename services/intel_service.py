@@ -11,10 +11,16 @@ import logging
 from typing import Optional
 from datetime import datetime
 
+import os
 import aiohttp
 import yfinance as yf
 
 import config
+
+# Vercel'de yfinance cache dizinini /tmp'ye yönlendir (home dizini read-only)
+if config.IS_VERCEL:
+    os.makedirs("/tmp/yfinance_cache", exist_ok=True)
+    yf.set_tz_cache_location("/tmp/yfinance_cache")
 
 logger = logging.getLogger(__name__)
 
