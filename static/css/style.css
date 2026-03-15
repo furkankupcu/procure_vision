@@ -1280,3 +1280,525 @@ select.form-input {
 ::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted);
 }
+
+/* ─── Trust / Güven Raporu Kartları ──────────────────────────── */
+
+.trust-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 24px;
+    margin: 16px 20px;
+    backdrop-filter: blur(10px);
+    transition: border-color 0.2s;
+}
+
+.trust-card:hover {
+    border-color: var(--border-active);
+}
+
+.trust-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.trust-header h3 {
+    font-size: 1.15rem;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+/* Risk Skor Göstergesi */
+.trust-score {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.trust-score.score-low {
+    background: rgba(34, 197, 94, 0.15);
+    border: 2px solid var(--success);
+}
+
+.trust-score.score-mid {
+    background: rgba(245, 158, 11, 0.15);
+    border: 2px solid var(--warning);
+}
+
+.trust-score.score-high {
+    background: rgba(239, 68, 68, 0.15);
+    border: 2px solid var(--danger);
+}
+
+.score-value {
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.score-low .score-value { color: var(--success); }
+.score-mid .score-value { color: var(--warning); }
+.score-high .score-value { color: var(--danger); }
+
+.score-label {
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+/* Badge'ler */
+.trust-badges {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.trust-badge {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.badge-ok {
+    background: rgba(34, 197, 94, 0.12);
+    color: var(--success);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.badge-warn {
+    background: rgba(239, 68, 68, 0.12);
+    color: var(--danger);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.badge-unknown {
+    background: rgba(245, 158, 11, 0.12);
+    color: var(--warning);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+/* Trust Bölümleri */
+.trust-section {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-color);
+}
+
+.trust-section h4 {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin: 0 0 10px 0;
+}
+
+.trust-reasons,
+.trust-positives {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.trust-reasons li,
+.trust-positives li {
+    padding: 6px 0 6px 20px;
+    position: relative;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.trust-reasons li::before {
+    content: "⚠";
+    position: absolute;
+    left: 0;
+    font-size: 0.75rem;
+}
+
+.trust-positives li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    color: var(--success);
+    font-weight: 700;
+}
+
+.trust-detail-text {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+/* Kaynaklar */
+.trust-sources {
+    margin-top: 20px;
+}
+
+.trust-source-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.trust-source-item {
+    padding: 10px 12px;
+    background: var(--bg-glass);
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+}
+
+.trust-source-item a {
+    color: var(--accent-hover);
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.trust-source-item a:hover {
+    text-decoration: underline;
+}
+
+.trust-source-item p {
+    margin: 4px 0 0;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.source-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    background: var(--accent-primary);
+    color: white;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+/* Boş durum */
+.trust-empty {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--text-muted);
+}
+
+.trust-empty p:first-child {
+    font-size: 1.1rem;
+    color: var(--text-secondary);
+}
+
+/* ─── ESG Bölümü ────────────────────────────────────────────── */
+
+.esg-header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-top: 12px;
+}
+
+.esg-score {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.esg-risks {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.esg-risk-item {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.esg-risk-item strong {
+    color: var(--text-primary);
+}
+
+.esg-certs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.cert-badge {
+    padding: 3px 10px;
+    background: rgba(34, 197, 94, 0.1);
+    color: var(--success);
+    border: 1px solid rgba(34, 197, 94, 0.25);
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.esg-summary-list {
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 0;
+}
+
+.esg-summary-list li {
+    padding: 6px 0 6px 20px;
+    position: relative;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.esg-summary-list li::before {
+    content: "●";
+    position: absolute;
+    left: 0;
+    color: var(--accent-primary);
+    font-size: 0.6rem;
+    top: 10px;
+}
+
+/* ─── What-If Simülatörü ────────────────────────────────────── */
+
+.whatif-intro {
+    margin-bottom: 20px;
+}
+
+.whatif-intro h3 {
+    font-size: 1.15rem;
+    color: var(--text-primary);
+    margin: 0 0 6px;
+}
+
+.whatif-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.whatif-tab {
+    padding: 8px 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.whatif-tab:hover {
+    border-color: var(--border-active);
+    color: var(--text-primary);
+}
+
+.whatif-tab.active {
+    background: var(--accent-primary);
+    color: white;
+    border-color: var(--accent-primary);
+}
+
+.whatif-scenario {
+    display: none;
+}
+
+.whatif-scenario.active {
+    display: block;
+}
+
+.whatif-form {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.whatif-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.whatif-input-group label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.whatif-input {
+    padding: 8px 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    min-width: 140px;
+    transition: border-color 0.2s;
+}
+
+.whatif-input:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+}
+
+.whatif-input-wide {
+    flex: 1;
+    min-width: 300px;
+}
+
+.whatif-textarea {
+    resize: vertical;
+    min-height: 60px;
+    width: 100%;
+    margin-top: 8px;
+    font-family: inherit;
+}
+
+/* What-If Sonuç Kartları */
+.whatif-result {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-color);
+}
+
+.whatif-result-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.whatif-result-header h4 {
+    font-size: 1rem;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.whatif-impact-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+}
+
+.whatif-impact-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.whatif-impact-header h5 {
+    font-size: 0.95rem;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.whatif-impact-badge {
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.impact-low {
+    background: rgba(34, 197, 94, 0.12);
+    color: var(--success);
+}
+
+.impact-mid {
+    background: rgba(245, 158, 11, 0.12);
+    color: var(--warning);
+}
+
+.impact-high {
+    background: rgba(239, 68, 68, 0.12);
+    color: var(--danger);
+}
+
+.impact-critical {
+    background: rgba(239, 68, 68, 0.25);
+    color: #ff6b6b;
+}
+
+.whatif-impact-details {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.whatif-impact-details p {
+    margin: 4px 0;
+}
+
+.whatif-ranking {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 16px;
+}
+
+.whatif-ranking h4 {
+    font-size: 0.95rem;
+    color: var(--text-primary);
+    margin: 0 0 12px;
+}
+
+.whatif-ranking ol {
+    padding-left: 24px;
+    margin: 0;
+}
+
+.whatif-ranking li {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    padding: 4px 0;
+}
+
+.whatif-ranking li:first-child {
+    color: var(--success);
+    font-weight: 600;
+}
+
+.whatif-advice {
+    background: rgba(99, 102, 241, 0.08);
+    border: 1px solid rgba(99, 102, 241, 0.2);
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 16px;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.whatif-warnings {
+    margin-top: 12px;
+}
+
+.whatif-warnings li {
+    font-size: 0.85rem;
+    color: var(--warning);
+    padding: 3px 0;
+}
+
+.whatif-spinner {
+    text-align: center;
+    padding: 40px;
+    color: var(--text-muted);
+}

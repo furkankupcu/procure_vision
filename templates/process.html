@@ -114,7 +114,9 @@
             <div class="tabs">
                 <button class="tab active" data-tab="comparison">📋 Karşılaştırma & Öneri</button>
                 <button class="tab" data-tab="extractions">🔍 Teklif Detayları</button>
+                <button class="tab" data-tab="trust">🛡️ Güven Raporu</button>
                 <button class="tab" data-tab="intel">🌍 Piyasa İstihbaratı</button>
+                <button class="tab" data-tab="whatif">🔮 What-If Simülatörü</button>
             </div>
 
             <div class="tab-content active" id="tab-comparison">
@@ -338,6 +340,126 @@
                 {% endfor %}
             </div>
 
+            <div class="tab-content" id="tab-trust">
+                {% if process.trust_data %}
+                    {% for trust in process.trust_data %}
+                    <div class="trust-card">
+                        <div class="trust-header">
+                            <h3>🏢 {{ trust.firma_adi }}</h3>
+                            {% set score = trust.trust_score.risk_puani | default(50) %}
+                            <div class="trust-score {% if score <= 30 %}score-low{% elif score <= 60 %}score-mid{% else %}score-high{% endif %}">
+                                <span class="score-value">{{ score }}</span>
+                                <span class="score-label">Risk</span>
+                            </div>
+                        </div>
+
+                        <div class="trust-badges">
+                            {% set durum = trust.trust_score.finansal_durum | default('Bilinmiyor') %}
+                            <span class="trust-badge {% if durum == 'Güvenilir' %}badge-ok{% elif durum == 'Şüpheli' %}badge-warn{% else %}badge-unknown{% endif %}">
+                                💰 {{ durum }}
+                            </span>
+
+                            {% set tavsiye = trust.trust_score.karar_tavsiyesi | default('Beklet') %}
+                            <span class="trust-badge {% if tavsiye == 'Onay' %}badge-ok{% elif tavsiye == 'Reddet' %}badge-warn{% else %}badge-unknown{% endif %}">
+                                📋 {{ tavsiye }}
+                            </span>
+                        </div>
+
+                        {% if trust.trust_score.risk_nedenleri %}
+                        <div class="trust-section">
+                            <h4>⚠️ Risk Nedenleri</h4>
+                            <ul class="trust-reasons">
+                                {% for neden in trust.trust_score.risk_nedenleri %}
+                                <li>{{ neden }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        {% endif %}
+
+                        {% if trust.trust_score.olumlu_bulgular %}
+                        <div class="trust-section">
+                            <h4>✅ Olumlu Bulgular</h4>
+                            <ul class="trust-positives">
+                                {% for bulgu in trust.trust_score.olumlu_bulgular %}
+                                <li>{{ bulgu }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        {% endif %}
+
+                        {% if trust.trust_score.detayli_analiz %}
+                        <div class="trust-section">
+                            <h4>📝 Detaylı Analiz</h4>
+                            <div class="trust-detail-text">{{ trust.trust_score.detayli_analiz }}</div>
+                        </div>
+                        {% endif %}
+
+                        {% if trust.esg_score %}
+                        <div class="trust-section esg-section">
+                            <h4>🌱 ESG Uyumluluk Skoru</h4>
+                            <div class="esg-header">
+                                {% set esg = trust.esg_score.esg_puani | default(50) %}
+                                <div class="esg-score {% if esg >= 70 %}score-low{% elif esg >= 40 %}score-mid{% else %}score-high{% endif %}">
+                                    <span class="score-value">{{ esg }}</span>
+                                    <span class="score-label">ESG</span>
+                                </div>
+                                <div class="esg-risks">
+                                    <span class="esg-risk-item">🌍 Çevresel: <strong>{{ trust.esg_score.cevresel_risk | default('Bilinmiyor') }}</strong></span>
+                                    <span class="esg-risk-item">👥 Sosyal: <strong>{{ trust.esg_score.sosyal_risk | default('Bilinmiyor') }}</strong></span>
+                                    <span class="esg-risk-item">🏛️ Yönetişim: <strong>{{ trust.esg_score.yonetisim_risk | default('Bilinmiyor') }}</strong></span>
+                                </div>
+                            </div>
+
+                            {% if trust.esg_score.sertifikalar %}
+                            <div class="esg-certs">
+                                {% for sert in trust.esg_score.sertifikalar %}
+                                <span class="cert-badge">{{ sert }}</span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+
+                            {% if trust.esg_score.ozet_rapor %}
+                            <ul class="esg-summary-list">
+                                {% for madde in trust.esg_score.ozet_rapor %}
+                                <li>{{ madde }}</li>
+                                {% endfor %}
+                            </ul>
+                            {% endif %}
+
+                            {% if trust.esg_score.detayli_analiz %}
+                            <div class="trust-detail-text" style="margin-top: 8px;">{{ trust.esg_score.detayli_analiz }}</div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        {% if trust.arama_sonuclari and trust.arama_sonuclari.available and trust.arama_sonuclari.results %}
+                        <div class="trust-section trust-sources">
+                            <h4>🔗 Kaynaklar ({{ trust.arama_sonuclari.result_count }} sonuç)</h4>
+                            <div class="trust-source-list">
+                                {% for r in trust.arama_sonuclari.results[:6] %}
+                                <div class="trust-source-item">
+                                    {% if r.type == 'ai_summary' %}
+                                    <span class="source-badge">AI Özet</span>
+                                    <p>{{ r.content[:200] }}</p>
+                                    {% else %}
+                                    <a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.title[:80] }}</a>
+                                    <p>{{ r.content[:150] }}</p>
+                                    {% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                {% else %}
+                <div class="trust-empty">
+                    <p>🛡️ Güven analizi verisi bulunamadı.</p>
+                    <p class="text-muted">Tavily API key'inizi kontrol edin veya analizi tekrar çalıştırın.</p>
+                </div>
+                {% endif %}
+            </div>
+
             <div class="tab-content" id="tab-intel">
                 {% if process.intel_data %}
                 <div class="intel-section">
@@ -370,6 +492,62 @@
                     {% endif %}
                 </div>
                 {% endif %}
+            </div>
+
+            <div class="tab-content" id="tab-whatif">
+                <div class="whatif-container" style="padding: 20px;">
+                    <div class="whatif-intro">
+                        <h3>🔮 What-If Simülatörü</h3>
+                        <p class="text-muted">Teklifleri farklı senaryolara göre simüle edin. Kur değişimi veya lojistik risk senaryosu seçin.</p>
+                    </div>
+
+                    <!-- Senaryo Seçimi -->
+                    <div class="whatif-tabs">
+                        <button class="whatif-tab active" data-scenario="currency" onclick="switchWhatifTab('currency')">💱 Kur Değişimi</button>
+                        <button class="whatif-tab" data-scenario="logistics" onclick="switchWhatifTab('logistics')">🚛 Lojistik Risk</button>
+                    </div>
+
+                    <!-- Kur Değişimi Formu -->
+                    <div class="whatif-scenario active" id="scenario-currency">
+                        <div class="whatif-form">
+                            <div class="whatif-input-group">
+                                <label>USD/TRY Kuru</label>
+                                <input type="number" id="whatifUsd" step="0.01" min="0" placeholder="Örn: 45.00" class="whatif-input">
+                            </div>
+                            <div class="whatif-input-group">
+                                <label>EUR/TRY Kuru</label>
+                                <input type="number" id="whatifEur" step="0.01" min="0" placeholder="Örn: 48.00" class="whatif-input">
+                            </div>
+                            <button class="btn btn-primary" onclick="runCurrencySimulation()">
+                                🔮 Simüle Et
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lojistik Risk Formu -->
+                    <div class="whatif-scenario" id="scenario-logistics">
+                        <div class="whatif-form">
+                            <div class="whatif-input-group whatif-input-wide">
+                                <label>Lojistik Senaryo Açıklaması</label>
+                                <select id="whatifLogisticsPreset" class="whatif-input" onchange="fillLogisticsPreset()">
+                                    <option value="">Hazır senaryo seçin veya özel yazın...</option>
+                                    <option value="Süveyş Kanalı kapanırsa ve deniz yolu rotaları değişirse">Süveyş Kanalı kapanması</option>
+                                    <option value="Türkiye-AB sınır kapıları kapatılırsa">Türkiye-AB sınır kapanması</option>
+                                    <option value="Hava kargo fiyatları %50 artarsa">Hava kargo fiyat artışı (%50)</option>
+                                    <option value="Rusya-Ukrayna koridoru tamamen kapanırsa">Rusya-Ukrayna koridoru kapanması</option>
+                                </select>
+                                <textarea id="whatifLogistics" rows="3" placeholder="Örn: Süveyş Kanalı kapanırsa hangi tedarikçi etkilenir?" class="whatif-input whatif-textarea"></textarea>
+                            </div>
+                            <button class="btn btn-primary" onclick="runLogisticsSimulation()">
+                                🔮 Simüle Et
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sonuç Alanı -->
+                    <div class="whatif-result" id="whatifResult" style="display:none;">
+                    </div>
+                </div>
             </div>
 
             {% elif process.status == 'analyzing' %}

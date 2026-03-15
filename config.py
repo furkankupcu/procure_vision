@@ -25,7 +25,11 @@ NEWSDATA_API_KEY = os.getenv("NEWSDATA_API_KEY", "")
 # Commodities-API
 COMMODITIES_API_KEY = os.getenv("COMMODITIES_API_KEY", "")
 
+# Tavily AI (Firma güven araştırması)
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
+
 # Cache süreleri (saniye)
 CACHE_CURRENCY_TTL = 3600       # 1 saat
 CACHE_NEWS_TTL = 1800           # 30 dakika
 CACHE_COMMODITY_TTL = 86400     # 24 saat
+CACHE_TRUST_TTL = 3600          # 1 saat

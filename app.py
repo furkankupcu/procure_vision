@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 import config
-from services import process_manager, file_parser, ai_analyzer, intel_service
+from services import process_manager, file_parser, ai_analyzer, intel_service, trust_service, whatif_service
 
 # ─── Logging ────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -193,6 +193,11 @@ async def analyze_process(process_id: str):
         )
         process_manager.update_process(process_id, intel_data=intel_data)
 
+        # ─── Güven analizi (Tavily + Gemini skorlama) ───
+        logger.info("Firma güven analizi başlatılıyor...")
+        trust_results = await trust_service.run_trust_analysis(extractions)
+        process_manager.update_process(process_id, trust_data=trust_results)
+
         # ─── Aşama 2: Karşılaştır & öner ───
         logger.info("AI karşılaştırma ve öneri oluşturuluyor...")
         recommendation = await ai_analyzer.compare_and_recommend(
@@ -206,6 +211,7 @@ async def analyze_process(process_id: str):
             "status": "completed",
             "extraction_count": len(extractions),
             "has_intel": bool(intel_data.get("exchange_rates", {}).get("rates")),
+            "has_trust_data": bool(trust_results),
         })
 
     except Exception as e:
@@ -241,6 +247,7 @@ async def get_result(process_id: str):
         "extractions": process["extractions"],
         "comparison": process["comparison"],
         "intel_data": process["intel_data"],
+        "trust_data": process.get("trust_data"),
     })
 
 
@@ -251,6 +258,74 @@ async def delete_process(process_id: str):
     if not success:
         raise HTTPException(status_code=404, detail="Süreç bulunamadı")
     return {"success": True}
+
+
+# ─── What-If Simülatörü Endpoint'leri ────────────────────────────
+
+@app.post("/api/whatif/{process_id}/currency")
+async def whatif_currency(process_id: str, request: Request):
+    """Kur değişimi senaryosu simüle et."""
+    process = process_manager.get_process(process_id)
+    if not process:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+    if not process["extractions"]:
+        raise HTTPException(status_code=400, detail="Önce analiz yapılmalı")
+
+    body = await request.json()
+    senaryo_usd = float(body.get("senaryo_usd_try", 0))
+    senaryo_eur = float(body.get("senaryo_eur_try", 0))
+
+    if senaryo_usd <= 0 or senaryo_eur <= 0:
+        raise HTTPException(status_code=400, detail="Geçerli kur değerleri giriniz")
+
+    # Mevcut kurları intel_data'dan al, yoksa varsayılan kullan
+    intel = process.get("intel_data") or {}
+    rates = intel.get("exchange_rates", {}).get("rates", {})
+    mevcut_usd = rates.get("USD", 38.0)
+    mevcut_eur = rates.get("EUR", 41.0)
+
+    try:
+        result = await whatif_service.simulate_currency_change(
+            extractions=process["extractions"],
+            mevcut_usd_try=mevcut_usd,
+            mevcut_eur_try=mevcut_eur,
+            senaryo_usd_try=senaryo_usd,
+            senaryo_eur_try=senaryo_eur,
+        )
+        return JSONResponse(result)
+
+    except Exception as e:
+        logger.error(f"What-If kur simülasyon hatası: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/whatif/{process_id}/logistics")
+async def whatif_logistics(process_id: str, request: Request):
+    """Lojistik risk senaryosu simüle et."""
+    process = process_manager.get_process(process_id)
+    if not process:
+        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+
+    if not process["extractions"]:
+        raise HTTPException(status_code=400, detail="Önce analiz yapılmalı")
+
+    body = await request.json()
+    senaryo_aciklama = body.get("senaryo_aciklama", "").strip()
+
+    if not senaryo_aciklama:
+        raise HTTPException(status_code=400, detail="Senaryo açıklaması giriniz")
+
+    try:
+        result = await whatif_service.simulate_logistics_risk(
+            extractions=process["extractions"],
+            senaryo_aciklama=senaryo_aciklama,
+        )
+        return JSONResponse(result)
+
+    except Exception as e:
+        logger.error(f"What-If lojistik simülasyon hatası: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ─── Uvicorn Başlatma ───────────────────────────────────────────

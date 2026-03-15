@@ -35,6 +35,7 @@ def create_process(
         "extractions": [],     # AI çıkarma sonuçları (her dosya için)
         "comparison": "",      # AI karşılaştırma/öneri raporu (markdown)
         "intel_data": None,    # Piyasa istihbaratı snapshot
+        "trust_data": None,    # Firma güven analizi sonuçları
     }
     _processes[process_id] = process
     return process
