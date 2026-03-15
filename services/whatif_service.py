@@ -35,13 +35,11 @@ verilen kur senaryosuna göre yeniden değerlendir.
 ## Senaryo
 **{senaryo_aciklama}**
 
-Mevcut kurlar:
-- 1 USD = {mevcut_usd_try} TRY
-- 1 EUR = {mevcut_eur_try} TRY
+Mevcut kur:
+- 1 {currency} = {mevcut_kur} TRY
 
-Senaryo kurları:
-- 1 USD = {senaryo_usd_try} TRY
-- 1 EUR = {senaryo_eur_try} TRY
+Senaryo kuru:
+- 1 {currency} = {senaryo_kur} TRY
 
 ## Teklifler
 {teklifler_text}
@@ -75,23 +73,11 @@ SADECE JSON döndür, başka hiçbir şey yazma.
 
 async def simulate_currency_change(
     extractions: list[dict],
-    mevcut_usd_try: float,
-    mevcut_eur_try: float,
-    senaryo_usd_try: float,
-    senaryo_eur_try: float,
+    currency: str,
+    mevcut_kur: float,
+    senaryo_kur: float,
 ) -> dict:
-    """Kur değişimi senaryosu simüle et.
-
-    Args:
-        extractions: AI tarafından çıkarılmış teklif verileri
-        mevcut_usd_try: Mevcut USD/TRY kuru
-        mevcut_eur_try: Mevcut EUR/TRY kuru
-        senaryo_usd_try: Senaryo USD/TRY kuru
-        senaryo_eur_try: Senaryo EUR/TRY kuru
-
-    Returns:
-        Senaryo analiz sonucu
-    """
+    """Tek bir para birimi için kur değişimi senaryosu simüle et."""
     client = _get_client()
 
     teklifler_parts = []
@@ -106,16 +92,14 @@ async def simulate_currency_change(
         )
 
     senaryo_aciklama = (
-        f"USD/TRY kuru {mevcut_usd_try:.2f}'den {senaryo_usd_try:.2f}'ye, "
-        f"EUR/TRY kuru {mevcut_eur_try:.2f}'den {senaryo_eur_try:.2f}'ye değişirse"
+        f"{currency}/TRY kuru {mevcut_kur:.2f}'den {senaryo_kur:.2f}'ye değişirse"
     )
 
     prompt = CURRENCY_SCENARIO_PROMPT.format(
         senaryo_aciklama=senaryo_aciklama,
-        mevcut_usd_try=mevcut_usd_try,
-        mevcut_eur_try=mevcut_eur_try,
-        senaryo_usd_try=senaryo_usd_try,
-        senaryo_eur_try=senaryo_eur_try,
+        currency=currency,
+        mevcut_kur=mevcut_kur,
+        senaryo_kur=senaryo_kur,
         teklifler_text="\n".join(teklifler_parts),
     )
 

@@ -114,7 +114,7 @@ async def extract_offer_data(filename: str, content: str) -> dict:
 
 # ─── Aşama 2: Karşılaştırma & Öneri ────────────────────────────
 
-COMPARISON_PROMPT = """Sen deneyimli bir satın alma danışmanısın. Aşağıdaki teklifleri analiz edip 
+COMPARISON_PROMPT = """Sen deneyimli bir satın alma danışmanısın. Aşağıdaki teklifleri analiz edip
 en uygun teklifi belirle.
 
 ## Süreç Bilgileri
@@ -126,8 +126,22 @@ en uygun teklifi belirle.
 ## Teklifler
 {offers_text}
 
+## Firma Güven Analizi (Risk Skorları)
+{trust_text}
+
 ## Piyasa İstihbarat Verileri
 {intel_text}
+
+## Güncel Döviz Kurları (Yahoo Finance — BUNLARI KULLAN)
+{exchange_rates_text}
+
+---
+
+**KRİTİK KURALLAR:**
+1. Risk puanı %50'nin üzerinde olan firmayı KESİNLİKLE önerme. Bu firmalar güvenilir değil.
+   Eğer tüm firmaların riski %50 üstündeyse, en düşük riskli olanı "dikkatli yaklaşım" notuyla öner.
+2. Fiyat dönüşümlerinde (USD→TRY, EUR→TRY vb.) yukarıdaki güncel Yahoo Finance kurlarını kullan.
+   Asla tahminî kur kullanma.
 
 ---
 
@@ -145,7 +159,7 @@ Aşağıdaki formatta detaylı bir analiz raporu oluştur. SIRALAMA ÖNEMLİ —
 
 ### 1. KARŞILAŞTIRMA TABLOSU
 Tüm teklifleri yan yana karşılaştıran bir tablo oluştur. Kolonlar:
-Firma | Toplam Fiyat (orijinal) | Toplam Fiyat (TRY) | Teslimat Süresi | Ödeme Koşulları | Konum | Puan (100 üzerinden)
+Firma | Toplam Fiyat (orijinal) | Toplam Fiyat (TRY) | Risk Puanı | Teslimat Süresi | Ödeme Koşulları | Konum | Puan (100 üzerinden)
 
 ---
 
@@ -166,6 +180,9 @@ Her teklif için aşağıdaki YAPIyı AYNEN kullan. Düz metin YAZMA, madde list
 
 **💱 Fiyat Rekabetçiliği**
 - Kur dönüşümü dahil değerlendirme ve rakiplere göre fiyat konumu.
+
+**🛡️ Güven Durumu**
+- Risk puanı, güven skoru ve karar tavsiyesi.
 
 **🚢 Lojistik Risk**
 - Bölgesel istikrar, ticaret rotaları, ulaşım değerlendirmesi.
@@ -196,7 +213,8 @@ Yanıtını Markdown formatında ver.
 async def compare_and_recommend(
     process_info: dict,
     extractions: list[dict],
-    intel_data: dict
+    intel_data: dict,
+    trust_data: list[dict] | None = None,
 ) -> str:
     """Tüm teklifleri karşılaştır ve AI önerisi oluştur."""
     client = _get_client()
@@ -210,7 +228,28 @@ async def compare_and_recommend(
         offers_parts.append(f"### Teklif {i}: {ext.get('firma_adi', 'Bilinmeyen')}\n```json\n{json.dumps(ext, ensure_ascii=False, indent=2)}\n```")
     offers_text = "\n\n".join(offers_parts)
 
-    # İstihbarat verisini formatla
+    # Güven verilerini formatla
+    trust_parts = []
+    if trust_data:
+        for t in trust_data:
+            ts = t.get("trust_score", {})
+            trust_parts.append(
+                f"- **{t['firma_adi']}**: Risk Puanı={ts.get('risk_puani', '?')}/100, "
+                f"Durum={ts.get('finansal_durum', '?')}, "
+                f"Tavsiye={ts.get('karar_tavsiyesi', '?')}"
+            )
+    trust_text = "\n".join(trust_parts) if trust_parts else "Güven verisi mevcut değil."
+
+    # Güncel döviz kurlarını formatla
+    rates = intel_data.get("exchange_rates", {}).get("rates", {})
+    base = intel_data.get("exchange_rates", {}).get("base", "TRY")
+    if rates:
+        rates_lines = [f"- 1 {base} = {rate} {cur}" for cur, rate in rates.items()]
+        exchange_rates_text = f"Kaynak: Yahoo Finance, Tarih: {intel_data.get('exchange_rates', {}).get('date', '?')}\n" + "\n".join(rates_lines)
+    else:
+        exchange_rates_text = "Kur verisi alınamadı."
+
+    # İstihbarat verisini formatla (kurları ayrı verdik, burada tekrar etmesin)
     intel_text = json.dumps(intel_data, ensure_ascii=False, indent=2)
 
     prompt = COMPARISON_PROMPT.format(
@@ -220,7 +259,9 @@ async def compare_and_recommend(
         deadline=process_info.get("deadline", "Belirtilmemiş"),
         description=process_info.get("description", ""),
         offers_text=offers_text,
-        intel_text=intel_text[:10000],  # Token limit koruması
+        trust_text=trust_text,
+        intel_text=intel_text[:10000],
+        exchange_rates_text=exchange_rates_text,
     )
 
     try:

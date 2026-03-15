@@ -318,11 +318,11 @@ function fillLogisticsPreset() {
 async function runCurrencySimulation() {
     if (typeof PROCESS_ID === 'undefined') return;
 
-    const usd = parseFloat(document.getElementById('whatifUsd').value);
-    const eur = parseFloat(document.getElementById('whatifEur').value);
+    const currency = document.getElementById('whatifCurrency').value;
+    const rate = parseFloat(document.getElementById('whatifRate').value);
 
-    if (!usd || !eur || usd <= 0 || eur <= 0) {
-        showToast('Geçerli kur değerleri giriniz', 'error');
+    if (!rate || rate <= 0) {
+        showToast('Geçerli bir kur değeri giriniz', 'error');
         return;
     }
 
@@ -335,8 +335,8 @@ async function runCurrencySimulation() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                senaryo_usd_try: usd,
-                senaryo_eur_try: eur,
+                senaryo_currency: currency,
+                senaryo_rate: rate,
             }),
         });
 

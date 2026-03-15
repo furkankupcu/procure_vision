@@ -204,6 +204,7 @@ async def analyze_process(process_id: str):
             process_info=process,
             extractions=extractions,
             intel_data=intel_data,
+            trust_data=trust_results,
         )
         process_manager.update_process(process_id, comparison=recommendation, status="completed")
 
@@ -273,25 +274,26 @@ async def whatif_currency(process_id: str, request: Request):
         raise HTTPException(status_code=400, detail="Önce analiz yapılmalı")
 
     body = await request.json()
-    senaryo_usd = float(body.get("senaryo_usd_try", 0))
-    senaryo_eur = float(body.get("senaryo_eur_try", 0))
+    currency = body.get("senaryo_currency", "USD")
+    senaryo_rate = float(body.get("senaryo_rate", 0))
 
-    if senaryo_usd <= 0 or senaryo_eur <= 0:
-        raise HTTPException(status_code=400, detail="Geçerli kur değerleri giriniz")
+    if senaryo_rate <= 0:
+        raise HTTPException(status_code=400, detail="Geçerli bir kur değeri giriniz")
 
-    # Mevcut kurları intel_data'dan al, yoksa varsayılan kullan
+    # Mevcut kuru Yahoo Finance verisinden al
     intel = process.get("intel_data") or {}
     rates = intel.get("exchange_rates", {}).get("rates", {})
-    mevcut_usd = rates.get("USD", 38.0)
-    mevcut_eur = rates.get("EUR", 41.0)
+    mevcut_kur = rates.get(currency, 0)
+
+    if mevcut_kur <= 0:
+        raise HTTPException(status_code=400, detail=f"{currency} için mevcut kur verisi bulunamadı")
 
     try:
         result = await whatif_service.simulate_currency_change(
             extractions=process["extractions"],
-            mevcut_usd_try=mevcut_usd,
-            mevcut_eur_try=mevcut_eur,
-            senaryo_usd_try=senaryo_usd,
-            senaryo_eur_try=senaryo_eur,
+            currency=currency,
+            mevcut_kur=mevcut_kur,
+            senaryo_kur=senaryo_rate,
         )
         return JSONResponse(result)
 

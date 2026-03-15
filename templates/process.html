@@ -451,44 +451,6 @@
                         </div>
                         {% endif %}
 
-                        {% if trust.esg_score %}
-                        <div class="trust-section esg-section">
-                            <h4>🌱 ESG Uyumluluk Skoru</h4>
-                            <div class="esg-header">
-                                {% set esg = trust.esg_score.esg_puani | default(50) %}
-                                <div class="esg-score {% if esg >= 70 %}score-low{% elif esg >= 40 %}score-mid{% else %}score-high{% endif %}">
-                                    <span class="score-value">{{ esg }}</span>
-                                    <span class="score-label">ESG</span>
-                                </div>
-                                <div class="esg-risks">
-                                    <span class="esg-risk-item">🌍 Çevresel: <strong>{{ trust.esg_score.cevresel_risk | default('Bilinmiyor') }}</strong></span>
-                                    <span class="esg-risk-item">👥 Sosyal: <strong>{{ trust.esg_score.sosyal_risk | default('Bilinmiyor') }}</strong></span>
-                                    <span class="esg-risk-item">🏛️ Yönetişim: <strong>{{ trust.esg_score.yonetisim_risk | default('Bilinmiyor') }}</strong></span>
-                                </div>
-                            </div>
-
-                            {% if trust.esg_score.sertifikalar %}
-                            <div class="esg-certs">
-                                {% for sert in trust.esg_score.sertifikalar %}
-                                <span class="cert-badge">{{ sert }}</span>
-                                {% endfor %}
-                            </div>
-                            {% endif %}
-
-                            {% if trust.esg_score.ozet_rapor %}
-                            <ul class="esg-summary-list">
-                                {% for madde in trust.esg_score.ozet_rapor %}
-                                <li>{{ madde }}</li>
-                                {% endfor %}
-                            </ul>
-                            {% endif %}
-
-                            {% if trust.esg_score.detayli_analiz %}
-                            <div class="trust-detail-text" style="margin-top: 8px;">{{ trust.esg_score.detayli_analiz }}</div>
-                            {% endif %}
-                        </div>
-                        {% endif %}
-
                         {% if trust.arama_sonuclari and trust.arama_sonuclari.available and trust.arama_sonuclari.results %}
                         <div class="trust-section trust-sources">
                             <h4>🔗 Kaynaklar ({{ trust.arama_sonuclari.result_count }} sonuç)</h4>
@@ -568,12 +530,17 @@
                     <div class="whatif-scenario active" id="scenario-currency">
                         <div class="whatif-form">
                             <div class="whatif-input-group">
-                                <label>USD/TRY Kuru</label>
-                                <input type="number" id="whatifUsd" step="0.01" min="0" placeholder="Örn: 45.00" class="whatif-input">
+                                <label>Para Birimi</label>
+                                <select id="whatifCurrency" class="whatif-input">
+                                    <option value="USD">USD/TRY</option>
+                                    <option value="EUR">EUR/TRY</option>
+                                    <option value="GBP">GBP/TRY</option>
+                                    <option value="CHF">CHF/TRY</option>
+                                </select>
                             </div>
                             <div class="whatif-input-group">
-                                <label>EUR/TRY Kuru</label>
-                                <input type="number" id="whatifEur" step="0.01" min="0" placeholder="Örn: 48.00" class="whatif-input">
+                                <label>Senaryo Kuru (TRY)</label>
+                                <input type="number" id="whatifRate" step="0.01" min="0" placeholder="Örn: 45.00" class="whatif-input">
                             </div>
                             <button class="btn btn-primary" onclick="runCurrencySimulation()">
                                 🔮 Simüle Et
@@ -589,6 +556,7 @@
                                 <select id="whatifLogisticsPreset" class="whatif-input" onchange="fillLogisticsPreset()">
                                     <option value="">Hazır senaryo seçin veya özel yazın...</option>
                                     <option value="Süveyş Kanalı kapanırsa ve deniz yolu rotaları değişirse">Süveyş Kanalı kapanması</option>
+                                    <option value="Hürmüz Boğazı kapanırsa ve petrol/LNG taşımacılığı durma noktasına gelirse">Hürmüz Boğazı kapanması</option>
                                     <option value="Türkiye-AB sınır kapıları kapatılırsa">Türkiye-AB sınır kapanması</option>
                                     <option value="Hava kargo fiyatları %50 artarsa">Hava kargo fiyat artışı (%50)</option>
                                     <option value="Rusya-Ukrayna koridoru tamamen kapanırsa">Rusya-Ukrayna koridoru kapanması</option>
