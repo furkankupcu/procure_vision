@@ -124,7 +124,6 @@ COMMODITY_SYMBOLS = {
     "UNG": "Doğalgaz (Natural Gas ETF)",
     "CPER": "Bakır (Copper ETF)",
     "SLX": "Çelik ETF (SLX)",
-    "HRC=F": "İnşaat Demiri / HRC Çelik Futures",
 }
 
 
@@ -271,25 +270,18 @@ async def gather_intel(
     # 1. Döviz kurları — Yahoo Finance (çok güvenilir)
     intel["exchange_rates"] = await get_exchange_rates(currency_base)
 
-    # 2. Jeopolitik haberler — ticaret, savaş, lojistik riskleri
-    queries = [
-        "trade war sanctions shipping route disruption",
-        "supply chain crisis logistics risk",
-        "commodity price volatility market disruption"
-    ]
+    # 2. Jeopolitik haberler — tek birleşik sorgu (rate limit koruması)
+    combined_query = "trade war sanctions supply chain logistics disruption"
     if supplier_countries:
-        for country in supplier_countries:
-            queries.append(f"{country} trade economy risk geopolitical")
+        combined_query += " " + " ".join(supplier_countries[:2])
 
+    news = await get_geopolitical_news(query=combined_query, max_results=10)
     seen_titles = set()
-    for q in queries[:3]:  # Rate limit koruması
-        news = await get_geopolitical_news(query=q, max_results=5)
-        for article in news:
-            # Başlığa göre tekrarları filtrele
-            normalized = article["title"].strip().lower()
-            if normalized not in seen_titles:
-                seen_titles.add(normalized)
-                intel["geopolitical_alerts"].append(article)
+    for article in news:
+        normalized = article["title"].strip().lower()
+        if normalized not in seen_titles:
+            seen_titles.add(normalized)
+            intel["geopolitical_alerts"].append(article)
 
     # 3. Emtia fiyatları — Yahoo Finance (çelik/demir dahil)
     intel["commodity_prices"] = await get_commodity_prices()
