@@ -10,9 +10,9 @@ Tedarikçi tekliflerini (PDF, Excel, Word) yükleyin. ProcureVision verileri ç�
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Gemini](https://img.shields.io/badge/Google%20Gemini-AI-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-Depolama-3FCF8E?logo=supabase&logoColor=white)](https://supabase.com/)
-[![Vercel](https://img.shields.io/badge/Vercel-Deploy-000000?logo=vercel&logoColor=white)](https://procure-vision.vercel.app)
+[![Vercel](https://img.shields.io/badge/Vercel-Uyumlu-000000?logo=vercel&logoColor=white)](https://vercel.com/)
 
-[Canlı Demo](https://procure-vision.vercel.app) · [Özellikler](#-özellikler) · [Kurulum](#-hızlı-başlangıç) · [Mimari](#-mimari) · [API](#-api-uç-noktaları)
+[Özellikler](#-özellikler) · [Kurulum](#-hızlı-başlangıç) · [Mimari](#-mimari) · [API](#-api-uç-noktaları)
 
 <img src="docs/screenshots/analysis.png" alt="ProcureVision analiz ekranı" width="100%">
 
@@ -121,7 +121,7 @@ Döviz kurları (Yahoo Finance, yedek: Frankfurter) ve haberler (GDELT) API anah
 
 ## ☁️ Vercel'e Deploy
 
-Proje `vercel.json` ile Vercel'in Python çalışma ortamına hazırdır. Serverless ortamda dosya sistemi kalıcı olmadığı için **harici depolama zorunludur**. Hiçbiri tanımlı değilse uygulama süreç oluşturmayı `503` hatası ve açıklayıcı bir mesajla durdurur.
+Projenin herkese açık bir demosu yoktur; uygulamayı yerelde çalıştırabilir ya da kendi Vercel hesabınıza deploy edebilirsiniz. Proje `vercel.json` ile Vercel'in Python çalışma ortamına hazırdır. Serverless ortamda dosya sistemi kalıcı olmadığı için **harici depolama zorunludur**. Hiçbiri tanımlı değilse uygulama süreç oluşturmayı `503` hatası ve açıklayıcı bir mesajla durdurur.
 
 1. Supabase SQL Editor'de tabloyu bir kez oluşturun:
 
