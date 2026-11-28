@@ -3,9 +3,7 @@
 PDF, Excel ve Word dosyalarını okuyarak yapılandırılmış metin çıkarır.
 """
 
-import io
 from pathlib import Path
-from typing import Optional
 
 import pdfplumber
 import openpyxl
@@ -20,13 +18,16 @@ def parse_file(file_path: str | Path) -> dict:
     parsers = {
         ".pdf": _parse_pdf,
         ".xlsx": _parse_excel,
-        ".xls": _parse_excel,
         ".docx": _parse_word,
-        ".doc": _parse_word,
     }
 
     parser = parsers.get(ext)
     if not parser:
+        if ext in (".xls", ".doc"):
+            raise ValueError(
+                f"Eski {ext} formatı desteklenmiyor. Lütfen dosyayı "
+                f"{'.xlsx' if ext == '.xls' else '.docx'} olarak kaydedip tekrar yükleyin."
+            )
         raise ValueError(f"Desteklenmeyen dosya formatı: {ext}")
 
     content = parser(path)
@@ -127,7 +128,7 @@ def _format_table(rows: list[list]) -> str:
 
     lines = []
     for row in rows:
-        cells = [str(cell).strip() if cell else "" for cell in row]
+        cells = [str(cell).strip() if cell is not None else "" for cell in row]
         lines.append(" | ".join(cells))
 
     return "\n".join(lines)

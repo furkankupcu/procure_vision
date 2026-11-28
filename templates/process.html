@@ -1,29 +1,32 @@
 {% extends "base.html" %}
 
 {% block title %}{{ process.name }} — ProcureVision{% endblock %}
+{% block breadcrumb %}
+<nav class="breadcrumb"><a href="/">Süreçler</a>{{ icon('chevron-right', 14) }}<span>{{ process.name }}</span></nav>
+{% endblock %}
 {% block page_title %}{{ process.name }}{% endblock %}
 {% block page_subtitle %}
 <div class="process-meta-bar">
     <span class="status-badge status-{{ process.status }}">
-        {% if process.status == 'draft' %}📝 Taslak
-        {% elif process.status == 'analyzing' %}⏳ Analiz Ediliyor
-        {% elif process.status == 'completed' %}✅ Tamamlandı
-        {% elif process.status == 'error' %}❌ Hata
+        {% if process.status == 'draft' %}Taslak
+        {% elif process.status == 'analyzing' %}Analiz ediliyor
+        {% elif process.status == 'completed' %}Tamamlandı
+        {% elif process.status == 'error' %}Hata
         {% else %}{{ process.status }}{% endif %}
     </span>
-    {% if process.budget > 0 %}
-    <span class="meta-pill">💰 {{ "{:,.0f}".format(process.budget) }} {{ process.budget_currency }}</span>
+    {% if process.budget|to_float > 0 %}
+    <span class="meta-pill">{{ icon('wallet', 14) }} {{ process.budget|to_float|num(0) }} {{ process.budget_currency }}</span>
     {% endif %}
     {% if process.deadline %}
-    <span class="meta-pill">📅 {{ process.deadline }}</span>
+    <span class="meta-pill">{{ icon('calendar', 14) }} {{ process.deadline }}</span>
     {% endif %}
 </div>
 {% endblock %}
 
 {% block header_actions %}
-<button class="btn btn-danger btn-sm" onclick="deleteProcess('{{ process.id }}')" title="Süreci Sil">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-    Sil
+<button class="btn btn-danger-ghost btn-sm" onclick="deleteProcess(PROCESS_ID)" title="Süreci sil">
+    {{ icon('trash', 15) }}
+    Süreci sil
 </button>
 {% endblock %}
 
@@ -33,33 +36,32 @@
     <!-- Sol Panel: Dosya Yükleme -->
     <section class="panel panel-files">
         <div class="panel-header">
-            <h2>📁 Teklif Dosyaları</h2>
+            <h2>{{ icon('folder', 18) }} Teklif dosyaları</h2>
             <span class="file-count">{{ process.files|length }} dosya</span>
         </div>
 
         <!-- Drag & Drop Alan -->
         <div class="upload-zone" id="uploadZone">
-            <input type="file" id="fileInput" multiple accept=".pdf,.xlsx,.xls,.docx,.doc" hidden>
-            <div class="upload-icon">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            </div>
+            <input type="file" id="fileInput" multiple accept=".pdf,.xlsx,.docx" hidden>
+            <div class="upload-icon">{{ icon('upload', 26) }}</div>
             <p class="upload-text">Dosyaları sürükleyin veya <span class="upload-link">seçin</span></p>
-            <p class="upload-hint">PDF, Excel, Word • Maks. 50MB</p>
+            <p class="upload-hint">PDF, Excel (.xlsx), Word (.docx) • Maks. 50MB</p>
         </div>
 
         <!-- Yüklenen Dosya Listesi -->
+        <p class="file-list-empty" id="fileListEmpty" {% if process.files %}hidden{% endif %}>Henüz teklif yüklenmedi.</p>
         <div class="file-list" id="fileList">
             {% for f in process.files %}
             <div class="file-item" data-file-id="{{ f.id }}">
                 <div class="file-icon">
-                    {% if '.pdf' in f.filename %}📄{% elif '.xls' in f.filename %}📊{% else %}📝{% endif %}
+                    {% set fname = f.filename|lower %}{% if fname.endswith('.pdf') %}<span class="file-icon-pdf">{{ icon('file-text', 18) }}</span>{% elif fname.endswith('.xlsx') %}<span class="file-icon-xlsx">{{ icon('file-sheet', 18) }}</span>{% else %}<span class="file-icon-docx">{{ icon('file', 18) }}</span>{% endif %}
                 </div>
                 <div class="file-info">
                     <span class="file-name">{{ f.filename }}</span>
-                    <span class="file-size">{{ f.char_count }} karakter</span>
+                    <span class="file-size">{{ f.char_count|num(0) }} karakter</span>
                 </div>
-                <button class="btn-icon" onclick="deleteFile('{{ process.id }}', '{{ f.id }}', this)" title="Sil">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <button class="btn-icon" onclick="deleteFile(PROCESS_ID, this.closest('.file-item').dataset.fileId, this)" title="Sil">
+                    {{ icon('x', 16) }}
                 </button>
             </div>
             {% endfor %}
@@ -67,10 +69,10 @@
 
         <!-- Analiz Et Butonu -->
         <div class="panel-footer">
-            <button class="btn btn-primary btn-block" id="analyzeBtn" onclick="startAnalysis('{{ process.id }}')"
+            <button class="btn btn-primary btn-block" id="analyzeBtn" onclick="startAnalysis(PROCESS_ID)"
                     {% if not process.files %}disabled{% endif %}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <span id="analyzeBtnText">🤖 AI Analiz Et</span>
+                {{ icon('sparkles', 18) }}
+                <span id="analyzeBtnText">{% if process.status == 'completed' %}Yeniden analiz et{% else %}AI ile analiz et{% endif %}</span>
             </button>
         </div>
     </section>
@@ -78,45 +80,45 @@
     <!-- Sağ Panel: Sonuçlar -->
     <section class="panel panel-results">
         <div class="panel-header">
-            <h2>📊 Analiz Sonuçları</h2>
+            <h2>{{ icon('chart', 18) }} Analiz sonuçları</h2>
         </div>
 
         <div class="results-content" id="resultsContent">
             {% if process.status == 'completed' and process.comparison %}
             <!-- ─── Yönetici Özeti Kartı (tabs üstünde) ─── -->
-            <div class="exec-summary-card" id="execSummaryCard" style="display:none; margin: 20px 20px 0;">
+            <div class="exec-summary-card" id="execSummaryCard" style="display:none;">
                 <div class="exec-summary-header">
-                    <span class="exec-badge">⚡</span>
+                    <span class="exec-badge">{{ icon('zap', 16) }}</span>
                     <h3>Yönetici Özeti</h3>
                     <span class="exec-subtitle">Karar alıcı için hazırlandı</span>
                 </div>
                 <div class="exec-summary-body">
                     <div class="exec-summary-item recommended">
-                        <span class="exec-item-label">🏆 Önerilen Teklif</span>
+                        <span class="exec-item-label">{{ icon('trophy', 14) }} Önerilen teklif</span>
                         <span class="exec-item-value highlight-green" id="execWinner">—</span>
                     </div>
                     <div class="exec-summary-item">
-                        <span class="exec-item-label">⚠️ Kritik Uyarı</span>
+                        <span class="exec-item-label">{{ icon('alert', 14) }} Kritik uyarı</span>
                         <span class="exec-item-value warning" id="execWarning">—</span>
                     </div>
                     <div class="exec-summary-item">
-                        <span class="exec-item-label">📌 Kısa Gerekçe</span>
+                        <span class="exec-item-label">{{ icon('pin', 14) }} Kısa gerekçe</span>
                         <span class="exec-item-value" id="execReason">—</span>
                     </div>
                     <div class="exec-summary-item">
-                        <span class="exec-item-label">🥈 Alternatif</span>
+                        <span class="exec-item-label">{{ icon('layers', 14) }} Alternatif</span>
                         <span class="exec-item-value alt" id="execAlt">—</span>
                     </div>
                 </div>
             </div>
 
             <!-- Teklif Çıkarmaları Tabı -->
-            <div class="tabs">
-                <button class="tab active" data-tab="comparison">📋 Karşılaştırma & Öneri</button>
-                <button class="tab" data-tab="extractions">🔍 Teklif Detayları</button>
-                <button class="tab" data-tab="trust">🛡️ Güven Raporu</button>
-                <button class="tab" data-tab="intel">🌍 Piyasa İstihbaratı</button>
-                <button class="tab" data-tab="whatif">🔮 What-If Simülatörü</button>
+            <div class="tabs" role="tablist">
+                <button class="tab active" data-tab="comparison">{{ icon('clipboard', 16) }} Karşılaştırma</button>
+                <button class="tab" data-tab="extractions">{{ icon('file-search', 16) }} Teklif detayları</button>
+                <button class="tab" data-tab="trust">{{ icon('shield-check', 16) }} Güven raporu</button>
+                <button class="tab" data-tab="intel">{{ icon('globe', 16) }} Piyasa verileri</button>
+                <button class="tab" data-tab="whatif">{{ icon('flask', 16) }} What-If</button>
             </div>
 
             <div class="tab-content active" id="tab-comparison">
@@ -170,8 +172,9 @@
                         );
 
                         // ── Kalan markdown'ı render et ─────────────────────────────────
+                        // AI çıktısı yüklenen belgelerden etkilenebilir → HTML'i temizle
                         document.getElementById('comparisonContent').innerHTML =
-                            marked.parse(withoutExec);
+                            DOMPurify.sanitize(marked.parse(withoutExec));
                     })();
                 </script>
             </div>
@@ -179,25 +182,26 @@
 
             <div class="tab-content" id="tab-extractions">
                 {% for ext in process.extractions %}
+                {% if ext is not mapping %}{% set ext = {'error': 'Geçersiz teklif verisi'} %}{% endif %}
                 <div class="extraction-card">
                     {# ── Firma Başlık ── #}
                     <div class="ext-header">
-                        <h3>🏢 {{ ext.get('firma_adi', 'Teklif ' ~ loop.index) }}</h3>
+                        <h3>{{ icon('building', 18) }} <span class="ext-firm">{{ ext.get('firma_adi') or 'Teklif ' ~ loop.index }}</span></h3>
                         {% if ext.get('konum') %}
-                        <span class="ext-location">📍 {{ ext.konum }}</span>
+                        <span class="ext-location">{{ icon('map-pin', 14) }} {{ ext.konum }}</span>
                         {% endif %}
                     </div>
 
                     {% if ext.get('error') %}
                     <div class="ext-error">
-                        <span>⚠️ {{ ext.error }}</span>
+                        {{ icon('alert', 16) }}<span>{{ ext.error }}</span>
                     </div>
                     {% else %}
 
                     {# ── İletişim Bilgileri ── #}
-                    {% if ext.get('iletisim') %}
+                    {% if ext.get('iletisim') is mapping and ext.iletisim %}
                     <div class="ext-section">
-                        <h4>📇 İletişim</h4>
+                        <h4>{{ icon('user', 15) }} İletişim</h4>
                         <div class="ext-info-grid">
                             {% if ext.iletisim.get('yetkili') %}
                             <div class="ext-info-item">
@@ -224,7 +228,7 @@
                     {# ── Ürün / Hizmet Tablosu ── #}
                     {% if ext.get('urunler') and ext.urunler|length > 0 %}
                     <div class="ext-section">
-                        <h4>📦 Ürünler / Hizmetler</h4>
+                        <h4>{{ icon('package', 15) }} Ürünler / hizmetler</h4>
                         <div class="ext-table-wrap">
                             <table class="ext-table">
                                 <thead>
@@ -237,7 +241,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {% for item in ext.urunler %}
+                                    {% for item in ext.urunler if item is mapping %}
                                     <tr>
                                         <td class="ext-td-num">{{ loop.index }}</td>
                                         <td>
@@ -248,7 +252,7 @@
                                         </td>
                                         <td class="ext-td-num">
                                             {% if item.get('birim_fiyat') is not none %}
-                                                {{ "{:,.2f}".format(item.birim_fiyat) }}
+                                                {{ item.birim_fiyat|num }}
                                                 {% if item.get('para_birimi') %}<small>{{ item.para_birimi }}</small>{% endif %}
                                             {% else %}-{% endif %}
                                         </td>
@@ -259,7 +263,7 @@
                                         </td>
                                         <td class="ext-td-num ext-td-total">
                                             {% if item.get('toplam') is not none %}
-                                                {{ "{:,.2f}".format(item.toplam) }}
+                                                {{ item.toplam|num }}
                                                 {% if item.get('para_birimi') %}<small>{{ item.para_birimi }}</small>{% endif %}
                                             {% else %}-{% endif %}
                                         </td>
@@ -276,15 +280,16 @@
                         <div class="ext-price-summary">
                             <div class="ext-price-main">
                                 <span class="ext-price-label">Toplam Fiyat</span>
-                                <span class="ext-price-value">
+                                <span class="ext-price-value"
+                                      {% if ext.get('toplam_fiyat') is number %}data-price="{{ ext.toplam_fiyat }}" data-currency="{{ ext.get('para_birimi') or '' }}"{% endif %}>
                                     {% if ext.get('toplam_fiyat') is not none %}
-                                        {{ "{:,.2f}".format(ext.toplam_fiyat) }} {{ ext.get('para_birimi', '') }}
+                                        {{ ext.toplam_fiyat|num }} {{ ext.get('para_birimi') or '' }}
                                     {% else %}Belirtilmemiş{% endif %}
                                 </span>
                             </div>
                             {% if ext.get('kdv_dahil') is not none %}
                             <span class="ext-price-note">
-                                {% if ext.kdv_dahil %}✅ KDV Dahil{% else %}⚠️ KDV Hariç{% endif %}
+                                {% if ext.kdv_dahil %}{{ icon('check', 14) }} KDV dahil{% else %}{{ icon('info', 14) }} KDV hariç{% endif %}
                             </span>
                             {% endif %}
                         </div>
@@ -292,35 +297,35 @@
 
                     {# ── Teslimat & Koşullar ── #}
                     <div class="ext-section">
-                        <h4>📋 Koşullar</h4>
+                        <h4>{{ icon('receipt', 15) }} Koşullar</h4>
                         <div class="ext-info-grid">
                             {% if ext.get('odeme_kosullari') %}
                             <div class="ext-info-item">
-                                <span class="ext-label">💳 Ödeme Koşulları</span>
+                                <span class="ext-label">{{ icon('credit-card', 13) }} Ödeme koşulları</span>
                                 <span class="ext-value">{{ ext.odeme_kosullari }}</span>
                             </div>
                             {% endif %}
                             {% if ext.get('teslimat_suresi') %}
                             <div class="ext-info-item">
-                                <span class="ext-label">🚚 Teslimat Süresi</span>
+                                <span class="ext-label">{{ icon('truck', 13) }} Teslimat süresi</span>
                                 <span class="ext-value">{{ ext.teslimat_suresi }}</span>
                             </div>
                             {% endif %}
                             {% if ext.get('teslimat_yeri') %}
                             <div class="ext-info-item">
-                                <span class="ext-label">📍 Teslimat Yeri</span>
+                                <span class="ext-label">{{ icon('map-pin', 13) }} Teslimat yeri</span>
                                 <span class="ext-value">{{ ext.teslimat_yeri }}</span>
                             </div>
                             {% endif %}
                             {% if ext.get('garanti_sartlari') %}
                             <div class="ext-info-item">
-                                <span class="ext-label">🛡️ Garanti</span>
+                                <span class="ext-label">{{ icon('shield', 13) }} Garanti</span>
                                 <span class="ext-value">{{ ext.garanti_sartlari }}</span>
                             </div>
                             {% endif %}
                             {% if ext.get('gecerlilik_suresi') %}
                             <div class="ext-info-item">
-                                <span class="ext-label">⏰ Geçerlilik Süresi</span>
+                                <span class="ext-label">{{ icon('clock', 13) }} Geçerlilik süresi</span>
                                 <span class="ext-value">{{ ext.gecerlilik_suresi }}</span>
                             </div>
                             {% endif %}
@@ -330,7 +335,7 @@
                     {# ── Özel Notlar ── #}
                     {% if ext.get('ozel_notlar') %}
                     <div class="ext-section ext-notes">
-                        <h4>📝 Özel Notlar</h4>
+                        <h4>{{ icon('note', 15) }} Özel notlar</h4>
                         <p>{{ ext.ozel_notlar }}</p>
                     </div>
                     {% endif %}
@@ -349,32 +354,35 @@
                     const cards = document.querySelectorAll('#tab-extractions .extraction-card');
                     let prices = [];
 
-                    // Fiyat bilgilerini topla
+                    // Fiyat bilgilerini topla (sunucunun yazdığı ham sayıdan)
                     cards.forEach((card, i) => {
-                        const priceEl = card.querySelector('.ext-price-value');
+                        const priceEl = card.querySelector('.ext-price-value[data-price]');
                         if (priceEl) {
-                            const text = priceEl.textContent.replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.');
-                            const price = parseFloat(text);
+                            const price = parseFloat(priceEl.dataset.price);
                             if (!isNaN(price)) {
-                                prices.push({ index: i, price: price, card: card });
+                                prices.push({ index: i, price, currency: priceEl.dataset.currency, card });
                             }
                         }
                     });
 
+                    // Farklı para birimlerindeki fiyatlar doğrudan karşılaştırılamaz
+                    const sameCurrency = prices.every(p => p.currency === (prices[0] && prices[0].currency));
+
                     // Önerilen firmayı yeşil yap
-                    if (winnerName && winnerName !== '—') {
+                    // Firma adını "— 12.500 TRY" gibi eklerden ayır
+                    const winnerFirm = winnerName.split(/\s+[—–-]\s+/)[0].trim().toLowerCase();
+                    if (winnerFirm && winnerFirm !== '—') {
                         cards.forEach(card => {
-                            const h3 = card.querySelector('.ext-header h3');
+                            const h3 = card.querySelector('.ext-header .ext-firm');
                             if (h3) {
-                                const name = h3.textContent.replace(/^🏢\s*/, '').trim();
-                                if (winnerName.toLowerCase().includes(name.toLowerCase()) ||
-                                    name.toLowerCase().includes(winnerName.toLowerCase())) {
+                                const name = h3.textContent.trim().toLowerCase();
+                                if (name && (winnerFirm.includes(name) || name.includes(winnerFirm))) {
                                     card.classList.add('recommended');
                                     const header = card.querySelector('.ext-header');
                                     if (header) {
                                         const badge = document.createElement('span');
                                         badge.className = 'recommended-badge';
-                                        badge.textContent = '✓ ÖNERİLEN';
+                                        badge.textContent = 'Önerilen';
                                         header.appendChild(badge);
                                     }
                                 }
@@ -383,7 +391,7 @@
                     }
 
                     // En ucuz ve en pahalı fiyatı renklendir
-                    if (prices.length >= 2) {
+                    if (prices.length >= 2 && sameCurrency) {
                         prices.sort((a, b) => a.price - b.price);
                         const best = prices[0];
                         const worst = prices[prices.length - 1];
@@ -399,11 +407,12 @@
 
             <div class="tab-content" id="tab-trust">
                 {% if process.trust_data %}
-                    {% for trust in process.trust_data %}
+                    {% for trust in process.trust_data if trust is mapping %}
+                    {% set ts = trust.trust_score if trust.trust_score is mapping else {} %}
                     <div class="trust-card">
                         <div class="trust-header">
-                            <h3>🏢 {{ trust.firma_adi }}</h3>
-                            {% set score = trust.trust_score.risk_puani | default(50) %}
+                            <h3>{{ icon('building', 18) }} {{ trust.firma_adi }}</h3>
+                            {% set score = (ts.get('risk_puani') if ts.get('risk_puani') is not none else 50)|to_float|int %}
                             <div class="trust-score {% if score <= 30 %}score-low{% elif score <= 60 %}score-mid{% else %}score-high{% endif %}">
                                 <span class="score-value">{{ score }}</span>
                                 <span class="score-label">Risk</span>
@@ -411,58 +420,62 @@
                         </div>
 
                         <div class="trust-badges">
-                            {% set durum = trust.trust_score.finansal_durum | default('Bilinmiyor') %}
+                            {% set durum = ts.get('finansal_durum') or 'Bilinmiyor' %}
                             <span class="trust-badge {% if durum == 'Güvenilir' %}badge-ok{% elif durum == 'Şüpheli' %}badge-warn{% else %}badge-unknown{% endif %}">
-                                💰 {{ durum }}
+                                {{ icon('coins', 13) }} {{ durum }}
                             </span>
 
-                            {% set tavsiye = trust.trust_score.karar_tavsiyesi | default('Beklet') %}
+                            {% set tavsiye = ts.get('karar_tavsiyesi') or 'Beklet' %}
                             <span class="trust-badge {% if tavsiye == 'Onay' %}badge-ok{% elif tavsiye == 'Reddet' %}badge-warn{% else %}badge-unknown{% endif %}">
-                                📋 {{ tavsiye }}
+                                {{ icon('clipboard', 13) }} {{ tavsiye }}
                             </span>
                         </div>
 
-                        {% if trust.trust_score.risk_nedenleri %}
+                        {% if ts.get('risk_nedenleri') %}
                         <div class="trust-section">
-                            <h4>⚠️ Risk Nedenleri</h4>
+                            <h4>{{ icon('alert', 15) }} Risk nedenleri</h4>
                             <ul class="trust-reasons">
-                                {% for neden in trust.trust_score.risk_nedenleri %}
+                                {% for neden in ts.get('risk_nedenleri') %}
                                 <li>{{ neden }}</li>
                                 {% endfor %}
                             </ul>
                         </div>
                         {% endif %}
 
-                        {% if trust.trust_score.olumlu_bulgular %}
+                        {% if ts.get('olumlu_bulgular') %}
                         <div class="trust-section">
-                            <h4>✅ Olumlu Bulgular</h4>
+                            <h4>{{ icon('check-circle', 15) }} Olumlu bulgular</h4>
                             <ul class="trust-positives">
-                                {% for bulgu in trust.trust_score.olumlu_bulgular %}
+                                {% for bulgu in ts.get('olumlu_bulgular') %}
                                 <li>{{ bulgu }}</li>
                                 {% endfor %}
                             </ul>
                         </div>
                         {% endif %}
 
-                        {% if trust.trust_score.detayli_analiz %}
+                        {% if ts.get('detayli_analiz') %}
                         <div class="trust-section">
-                            <h4>📝 Detaylı Analiz</h4>
-                            <div class="trust-detail-text">{{ trust.trust_score.detayli_analiz }}</div>
+                            <h4>{{ icon('note', 15) }} Detaylı analiz</h4>
+                            <div class="trust-detail-text">{{ ts.get('detayli_analiz') }}</div>
                         </div>
                         {% endif %}
 
                         {% if trust.arama_sonuclari and trust.arama_sonuclari.available and trust.arama_sonuclari.results %}
                         <div class="trust-section trust-sources">
-                            <h4>🔗 Kaynaklar ({{ trust.arama_sonuclari.result_count }} sonuç)</h4>
+                            <h4>{{ icon('link', 15) }} Kaynaklar ({{ trust.arama_sonuclari.result_count }} sonuç)</h4>
                             <div class="trust-source-list">
                                 {% for r in trust.arama_sonuclari.results[:6] %}
                                 <div class="trust-source-item">
                                     {% if r.type == 'ai_summary' %}
                                     <span class="source-badge">AI Özet</span>
-                                    <p>{{ r.content[:200] }}</p>
+                                    <p>{{ (r.content or '')[:200] }}</p>
                                     {% else %}
-                                    <a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.title[:80] }}</a>
-                                    <p>{{ r.content[:150] }}</p>
+                                    {% if (r.url or '').startswith('http') %}
+                                    <a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ (r.title or r.url)[:80] }}</a>
+                                    {% else %}
+                                    <span>{{ (r.title or '')[:80] }}</span>
+                                    {% endif %}
+                                    <p>{{ (r.content or '')[:150] }}</p>
                                     {% endif %}
                                 </div>
                                 {% endfor %}
@@ -473,7 +486,7 @@
                     {% endfor %}
                 {% else %}
                 <div class="trust-empty">
-                    <p>🛡️ Güven analizi verisi bulunamadı.</p>
+                    {{ icon('shield', 24) }}<p>Güven analizi verisi bulunamadı.</p>
                     <p class="text-muted">Tavily API key'inizi kontrol edin veya analizi tekrar çalıştırın.</p>
                 </div>
                 {% endif %}
@@ -482,26 +495,33 @@
             <div class="tab-content" id="tab-intel">
                 {% if process.intel_data %}
                 <div class="intel-section">
-                    <h3>💱 Döviz Kurları</h3>
-                    {% if process.intel_data.exchange_rates and process.intel_data.exchange_rates.rates %}
+                    <h3>{{ icon('exchange', 17) }} Döviz kurları</h3>
+                    {% set fx = process.intel_data.exchange_rates or {} %}
+                    {% if fx.rates %}
+                    {% set fx_base = fx.base or 'TRY' %}
                     <div class="rate-grid">
-                        {% for currency, rate in process.intel_data.exchange_rates.rates.items() %}
+                        {% for currency, rate in fx.rates.items() if rate|to_float > 0 %}
                         <div class="rate-card">
-                            <span class="rate-currency">{{ currency }}</span>
-                            <span class="rate-value">{{ "%.4f" | format(rate) }}</span>
+                            <span class="rate-currency">1 {{ currency }}</span>
+                            <span class="rate-value">{{ (1 / (rate|to_float))|num(4) }} {{ fx_base }}</span>
                         </div>
                         {% endfor %}
                     </div>
+                    <p class="text-muted intel-source">Kaynak: {{ fx.source or '-' }} • {{ fx.date or '' }}</p>
                     {% else %}
                     <p class="text-muted">Döviz kuru verisi alınamadı.</p>
                     {% endif %}
 
-                    <h3>🔔 Jeopolitik Uyarılar</h3>
+                    <h3>{{ icon('news', 17) }} Jeopolitik gelişmeler</h3>
                     {% if process.intel_data.geopolitical_alerts %}
                     <div class="alert-list">
                         {% for alert in process.intel_data.geopolitical_alerts[:5] %}
                         <div class="alert-item">
-                            <span class="alert-title">{{ alert.title[:100] }}</span>
+                            {% if (alert.url or '').startswith('http') %}
+                            <a class="alert-title" href="{{ alert.url }}" target="_blank" rel="noopener noreferrer">{{ (alert.title or '')[:100] }}</a>
+                            {% else %}
+                            <span class="alert-title">{{ (alert.title or '')[:100] }}</span>
+                            {% endif %}
                             <span class="alert-source">{{ alert.source }} • {{ alert.origin }}</span>
                         </div>
                         {% endfor %}
@@ -509,21 +529,35 @@
                     {% else %}
                     <p class="text-muted">Jeopolitik uyarı bulunamadı.</p>
                     {% endif %}
+
+                    <h3>{{ icon('trending-up', 17) }} Emtia fiyatları</h3>
+                    {% if process.intel_data.commodity_prices %}
+                    <div class="rate-grid">
+                        {% for label, item in process.intel_data.commodity_prices.items() if item is mapping %}
+                        <div class="rate-card">
+                            <span class="rate-currency">{{ label }}</span>
+                            <span class="rate-value">{{ item.price|num }} {{ item.unit or 'USD' }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted">Emtia fiyat verisi alınamadı.</p>
+                    {% endif %}
                 </div>
                 {% endif %}
             </div>
 
             <div class="tab-content" id="tab-whatif">
-                <div class="whatif-container" style="padding: 20px;">
+                <div class="whatif-container">
                     <div class="whatif-intro">
-                        <h3>🔮 What-If Simülatörü</h3>
+                        <h3>What-If simülatörü</h3>
                         <p class="text-muted">Teklifleri farklı senaryolara göre simüle edin. Kur değişimi veya lojistik risk senaryosu seçin.</p>
                     </div>
 
                     <!-- Senaryo Seçimi -->
                     <div class="whatif-tabs">
-                        <button class="whatif-tab active" data-scenario="currency" onclick="switchWhatifTab('currency')">💱 Kur Değişimi</button>
-                        <button class="whatif-tab" data-scenario="logistics" onclick="switchWhatifTab('logistics')">🚛 Lojistik Risk</button>
+                        <button class="whatif-tab active" data-scenario="currency" onclick="switchWhatifTab('currency')">{{ icon('exchange', 15) }} Kur değişimi</button>
+                        <button class="whatif-tab" data-scenario="logistics" onclick="switchWhatifTab('logistics')">{{ icon('ship', 15) }} Lojistik risk</button>
                     </div>
 
                     <!-- Kur Değişimi Formu -->
@@ -543,7 +577,7 @@
                                 <input type="number" id="whatifRate" step="0.01" min="0" placeholder="Örn: 45.00" class="whatif-input">
                             </div>
                             <button class="btn btn-primary" onclick="runCurrencySimulation()">
-                                🔮 Simüle Et
+                                {{ icon('flask', 16) }} Simüle et
                             </button>
                         </div>
                     </div>
@@ -564,7 +598,7 @@
                                 <textarea id="whatifLogistics" rows="3" placeholder="Örn: Süveyş Kanalı kapanırsa hangi tedarikçi etkilenir?" class="whatif-input whatif-textarea"></textarea>
                             </div>
                             <button class="btn btn-primary" onclick="runLogisticsSimulation()">
-                                🔮 Simüle Et
+                                {{ icon('flask', 16) }} Simüle et
                             </button>
                         </div>
                     </div>
@@ -581,21 +615,24 @@
                 <h3>AI Analiz Ediliyor...</h3>
                 <p>Teklifler ayrıştırılıyor, piyasa verileri toplanıyor ve karşılaştırma yapılıyor.</p>
                 <div class="progress-steps" id="progressSteps">
-                    <div class="step active">📄 Dosyalar okunuyor</div>
-                    <div class="step">🤖 Veriler çıkarılıyor</div>
-                    <div class="step">🌍 İstihbarat toplanıyor</div>
-                    <div class="step">📊 Karşılaştırma yapılıyor</div>
-                    <div class="step">✅ Tamamlandı</div>
+                    <div class="step active">Dosyalar okunuyor</div>
+                    <div class="step">Veriler çıkarılıyor</div>
+                    <div class="step">Piyasa verileri toplanıyor</div>
+                    <div class="step">Karşılaştırma yapılıyor</div>
+                    <div class="step">Tamamlandı</div>
                 </div>
             </div>
 
             {% else %}
             <div class="empty-results">
-                <div class="empty-icon">
-                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                </div>
+                <div class="empty-icon">{{ icon('sparkles', 28) }}</div>
+                {% if process.status == 'error' %}
+                <h3>Son analiz tamamlanamadı</h3>
+                <p>API anahtarlarınızı kontrol edip analizi yeniden başlatın.</p>
+                {% else %}
                 <h3>Henüz analiz yapılmadı</h3>
-                <p>Teklif dosyalarınızı yükleyin ve "AI Analiz Et" butonuna tıklayın.</p>
+                <p>Teklif dosyalarını yükleyin ve <strong>AI ile analiz et</strong> butonuna tıklayın.</p>
+                {% endif %}
             </div>
             {% endif %}
         </div>
@@ -606,6 +643,6 @@
 
 {% block scripts %}
 <script>
-    const PROCESS_ID = "{{ process.id }}";
+    const PROCESS_ID = {{ process.id|tojson }};
 </script>
 {% endblock %}

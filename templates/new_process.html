@@ -2,57 +2,75 @@
 
 {% block title %}Yeni Süreç — ProcureVision{% endblock %}
 {% block nav_new %}active{% endblock %}
+{% block breadcrumb %}
+<nav class="breadcrumb"><a href="/">Süreçler</a>{{ icon('chevron-right', 14) }}<span>Yeni süreç</span></nav>
+{% endblock %}
 {% block page_title %}Yeni Süreç Oluştur{% endblock %}
-{% block page_subtitle %}Satın alma sürecinizin bilgilerini girin{% endblock %}
+{% block page_subtitle %}Satın alma sürecinin temel bilgilerini girin. Teklifleri bir sonraki adımda yükleyeceksiniz.{% endblock %}
 
 {% block content %}
-<div class="form-container">
-    <form action="/process/new" method="POST" class="create-form">
-        <div class="form-group">
-            <label for="name">Süreç Adı *</label>
-            <input type="text" id="name" name="name" required 
-                   placeholder="Örn: Ofis Mobilyası Alımı, IT Ekipmanları Temini..."
-                   class="form-input">
-        </div>
-
-        <div class="form-row">
+<div class="form-layout">
+    <form action="/process/new" method="POST" class="create-form card">
+        <div class="form-section">
+            <h2 class="form-section-title">Süreç bilgileri</h2>
             <div class="form-group">
-                <label for="budget">Bütçe</label>
-                <input type="number" id="budget" name="budget" step="0.01" min="0" value="0"
-                       placeholder="0.00"
-                       class="form-input">
+                <label for="name">Süreç adı <span class="required">*</span></label>
+                <input type="text" id="name" name="name" required maxlength="200"
+                       placeholder="Örn: Ofis mobilyası alımı, IT ekipmanları temini"
+                       class="form-input" autofocus>
             </div>
-            <div class="form-group form-group-small">
-                <label for="budget_currency">Para Birimi</label>
-                <select id="budget_currency" name="budget_currency" class="form-input">
-                    <option value="TRY">TRY (₺)</option>
-                    <option value="USD">USD ($)</option>
-                    <option value="EUR">EUR (€)</option>
-                    <option value="GBP">GBP (£)</option>
-                </select>
+
+            <div class="form-group">
+                <label for="description">Açıklama</label>
+                <textarea id="description" name="description" rows="4"
+                          placeholder="Ürün/hizmet gereksinimleri, teknik şartlar, özel koşullar..."
+                          class="form-input"></textarea>
+                <span class="form-hint">Açıklama, yapay zekânın teklifleri değerlendirirken ihtiyacınızı anlamasına yardımcı olur.</span>
             </div>
         </div>
 
-        <div class="form-group">
-            <label for="deadline">Son Tarih</label>
-            <input type="date" id="deadline" name="deadline"
-                   class="form-input">
-        </div>
+        <div class="form-section">
+            <h2 class="form-section-title">Bütçe ve zaman</h2>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="budget">Bütçe</label>
+                    <input type="number" id="budget" name="budget" step="0.01" min="0" value="0"
+                           placeholder="0,00" class="form-input">
+                </div>
+                <div class="form-group form-group-small">
+                    <label for="budget_currency">Para birimi</label>
+                    <select id="budget_currency" name="budget_currency" class="form-input">
+                        <option value="TRY">TRY (₺)</option>
+                        <option value="USD">USD ($)</option>
+                        <option value="EUR">EUR (€)</option>
+                        <option value="GBP">GBP (£)</option>
+                    </select>
+                </div>
+            </div>
 
-        <div class="form-group">
-            <label for="description">Açıklama</label>
-            <textarea id="description" name="description" rows="4"
-                      placeholder="Bu satın alma süreci hakkında detaylı bilgi girin. Ürün/hizmet gereksinimleri, özel koşullar vb..."
-                      class="form-input"></textarea>
+            <div class="form-group">
+                <label for="deadline">Son tarih</label>
+                <input type="date" id="deadline" name="deadline" class="form-input">
+            </div>
         </div>
 
         <div class="form-actions">
             <a href="/" class="btn btn-ghost">İptal</a>
             <button type="submit" class="btn btn-primary">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                Oluştur
+                {{ icon('check') }}
+                Süreci oluştur
             </button>
         </div>
     </form>
+
+    <aside class="form-aside card">
+        <h3>Nasıl çalışır?</h3>
+        <ol class="steps-list">
+            <li><span class="step-num">1</span><div><strong>Süreci oluşturun</strong><p>Bütçe ve son tarihi belirleyin.</p></div></li>
+            <li><span class="step-num">2</span><div><strong>Teklifleri yükleyin</strong><p>PDF, Excel (.xlsx) veya Word (.docx).</p></div></li>
+            <li><span class="step-num">3</span><div><strong>Analizi başlatın</strong><p>Veri çıkarma, piyasa verileri ve firma risk analizi otomatik yapılır.</p></div></li>
+            <li><span class="step-num">4</span><div><strong>Kararınızı verin</strong><p>Yönetici özeti, karşılaştırma tablosu ve What-If senaryolarını inceleyin.</p></div></li>
+        </ol>
+    </aside>
 </div>
 {% endblock %}

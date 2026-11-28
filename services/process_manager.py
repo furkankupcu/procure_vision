@@ -7,6 +7,7 @@ Depolama stratejisi:
 """
 
 import json
+import re
 import uuid
 import logging
 import urllib.request
@@ -112,7 +113,12 @@ _DATA_DIR = (
 _DATA_DIR.mkdir(exist_ok=True)
 
 
+_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 def _json_path(process_id: str) -> Path:
+    if not _ID_RE.match(process_id):
+        raise ValueError("Geçersiz süreç kimliği")
     return _DATA_DIR / f"{process_id}.json"
 
 
@@ -205,7 +211,7 @@ def _delete_store(process_id: str) -> bool:
     if _USE_REDIS:
         try:
             result = _redis_cmd("DEL", f"process:{process_id}")
-            deleted = result and int(result) > 0
+            deleted = deleted or bool(result and int(result) > 0)
         except Exception as e:
             logger.warning(f"Redis DEL hatası: {e}")
 
@@ -214,6 +220,16 @@ def _delete_store(process_id: str) -> bool:
         path.unlink()
         deleted = True
     return deleted
+
+
+def _remove_upload(filepath: str | None):
+    """Yüklenen dosyayı diskten sil (yoksa sessizce geç)."""
+    if not filepath:
+        return
+    try:
+        Path(filepath).unlink(missing_ok=True)
+    except OSError as e:
+        logger.warning(f"Yüklenen dosya silinemedi ({filepath}): {e}")
 
 
 def _list_all() -> list[dict]:
@@ -229,12 +245,11 @@ def _list_all() -> list[dict]:
                     "select": "data",
                 },
             )
-            if rows:
-                for row in rows:
-                    data = row.get("data")
-                    if isinstance(data, dict):
-                        processes.append(data)
-                return processes
+            for row in rows or []:
+                data = row.get("data")
+                if isinstance(data, dict):
+                    processes.append(data)
+            return processes
         except Exception as e:
             logger.warning(f"Supabase LIST hatası, sonraki fallback deneniyor: {e}")
 
@@ -294,6 +309,8 @@ def create_process(
 
 def get_process(process_id: str) -> Optional[dict]:
     """Süreç detaylarını getir."""
+    if not _ID_RE.match(process_id):
+        return None
     return _load(process_id)
 
 
@@ -322,7 +339,7 @@ def list_processes() -> list[dict]:
 
 def update_process(process_id: str, **kwargs) -> Optional[dict]:
     """Süreç bilgilerini güncelle."""
-    process = _load(process_id)
+    process = get_process(process_id)
     if not process:
         return None
 
@@ -338,7 +355,7 @@ def add_file_to_process(
     process_id: str, filename: str, filepath: str, content_text: str, char_count: int
 ) -> Optional[dict]:
     """Sürece dosya bilgisi ekle."""
-    process = _load(process_id)
+    process = get_process(process_id)
     if not process:
         return None
 
@@ -361,18 +378,28 @@ def add_file_to_process(
 
 def delete_file_from_process(process_id: str, file_id: str) -> bool:
     """Süreçten dosya sil."""
-    process = _load(process_id)
+    process = get_process(process_id)
     if not process:
         return False
 
-    initial_count = len(process["files"])
+    removed = [f for f in process["files"] if f["id"] == file_id]
+    if not removed:
+        return False
+
     process["files"] = [f for f in process["files"] if f["id"] != file_id]
-    if len(process["files"]) < initial_count:
-        _save(process)
-        return True
-    return False
+    _save(process)
+    for f in removed:
+        _remove_upload(f.get("filepath"))
+    return True
 
 
 def delete_process(process_id: str) -> bool:
-    """Süreci sil."""
-    return _delete_store(process_id)
+    """Süreci ve yüklenen dosyalarını sil."""
+    if not _ID_RE.match(process_id):
+        return False
+    process = _load(process_id)
+    deleted = _delete_store(process_id)
+    if process:
+        for f in process.get("files", []):
+            _remove_upload(f.get("filepath"))
+    return deleted
