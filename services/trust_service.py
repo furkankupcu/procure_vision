@@ -13,10 +13,8 @@ from typing import Optional
 
 import aiohttp
 
-from google import genai
-from google.genai import types
-
 import config
+from services import gemini
 
 logger = logging.getLogger(__name__)
 
@@ -35,18 +33,6 @@ def _get_cached(key: str, ttl: int) -> Optional[dict]:
 def _set_cache(key: str, data: dict):
     """Cache'e veri yaz."""
     _cache[key] = {"data": data, "ts": time.time()}
-
-
-# ─── Gemini Client (ai_analyzer.py pattern'ı) ───────────────────
-
-def _get_client() -> genai.Client:
-    """Gemini client oluştur."""
-    if not config.GEMINI_API_KEY or config.GEMINI_API_KEY.startswith("your_"):
-        raise ValueError(
-            "GEMINI_API_KEY yapılandırılmamış. "
-            ".env dosyasına geçerli bir API key ekleyin."
-        )
-    return genai.Client(api_key=config.GEMINI_API_KEY)
 
 
 # ─── 1. Firma Dijital Ayak İzi Araması (Tavily) ─────────────────
@@ -239,48 +225,30 @@ async def generate_trust_score(
     Returns:
         risk_puani, risk_nedenleri, finansal_durum, karar_tavsiyesi içeren dict
     """
-    client = _get_client()
-
     # Arama sonuçlarını metne dönüştür
     arama_text = ""
     if arama_sonuclari.get("available") and arama_sonuclari.get("results"):
         for r in arama_sonuclari["results"]:
-            if r["type"] == "ai_summary":
-                arama_text += f"\n**AI Özet ({r['query']}):** {r['content']}\n"
+            if r.get("type") == "ai_summary":
+                arama_text += f"\n**AI Özet ({r.get('query', '')}):** {r.get('content', '')}\n"
             else:
-                arama_text += f"\n- [{r['title']}]({r.get('url', '')}) — {r['content'][:200]}\n"
+                arama_text += f"\n- [{r.get('title', '')}]({r.get('url', '')}) — {(r.get('content') or '')[:200]}\n"
     else:
         arama_text = "İnternet araştırması yapılamadı veya sonuç bulunamadı."
 
     prompt = TRUST_SCORE_PROMPT.format(
         firma_adi=firma_adi,
-        konum=teklif_ozeti.get("konum", "Bilinmiyor"),
-        toplam_fiyat=teklif_ozeti.get("toplam_fiyat", "Belirtilmemiş"),
-        para_birimi=teklif_ozeti.get("para_birimi", ""),
-        urun_sayisi=len(teklif_ozeti.get("urunler", [])),
-        teslimat_suresi=teklif_ozeti.get("teslimat_suresi", "Belirtilmemiş"),
+        konum=teklif_ozeti.get("konum") or "Bilinmiyor",
+        toplam_fiyat=teklif_ozeti.get("toplam_fiyat") or "Belirtilmemiş",
+        para_birimi=teklif_ozeti.get("para_birimi") or "",
+        urun_sayisi=len(teklif_ozeti.get("urunler") or []),
+        teslimat_suresi=teklif_ozeti.get("teslimat_suresi") or "Belirtilmemiş",
         arama_sonuclari=arama_text,
     )
 
     try:
-        response = await client.aio.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.2,
-                max_output_tokens=2048,
-            ),
-        )
-
-        raw = response.text.strip()
-
-        # JSON bloğunu çıkar
-        if "```json" in raw:
-            raw = raw.split("```json")[1].split("```")[0].strip()
-        elif "```" in raw:
-            raw = raw.split("```")[1].split("```")[0].strip()
-
-        return json.loads(raw)
+        raw = await gemini.generate_text(prompt, temperature=0.2, max_output_tokens=2048)
+        return gemini.normalize_trust_score(gemini.parse_json_response(raw))
 
     except json.JSONDecodeError as e:
         logger.error(f"Güven skoru JSON parse hatası ({firma_adi}): {e}")
@@ -318,7 +286,7 @@ async def run_trust_analysis(extractions: list[dict]) -> list[dict]:
         if not isinstance(ext, dict) or "error" in ext:
             continue
 
-        firma_adi = ext.get("firma_adi", "Bilinmeyen Firma")
+        firma_adi = ext.get("firma_adi") or "Bilinmeyen Firma"
         logger.info(f"Güven analizi başlatılıyor: {firma_adi}")
 
         arama_sonuclari = await search_company_reputation(firma_adi)

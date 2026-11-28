@@ -9,22 +9,9 @@ Teklifleri gelecekteki risk senaryolarına göre simüle eder:
 import json
 import logging
 
-from google import genai
-from google.genai import types
-
-import config
+from services import gemini
 
 logger = logging.getLogger(__name__)
-
-
-def _get_client() -> genai.Client:
-    """Gemini client oluştur."""
-    if not config.GEMINI_API_KEY or config.GEMINI_API_KEY.startswith("your_"):
-        raise ValueError(
-            "GEMINI_API_KEY yapılandırılmamış. "
-            ".env dosyasına geçerli bir API key ekleyin."
-        )
-    return genai.Client(api_key=config.GEMINI_API_KEY)
 
 
 # ─── Kur Değişimi Senaryosu ──────────────────────────────────────
@@ -78,14 +65,14 @@ async def simulate_currency_change(
     senaryo_kur: float,
 ) -> dict:
     """Tek bir para birimi için kur değişimi senaryosu simüle et."""
-    client = _get_client()
+    gemini.get_client()
 
     teklifler_parts = []
     for i, ext in enumerate(extractions, 1):
         if not isinstance(ext, dict) or "error" in ext:
             continue
         teklifler_parts.append(
-            f"### Teklif {i}: {ext.get('firma_adi', 'Bilinmeyen')}\n"
+            f"### Teklif {i}: {ext.get('firma_adi') or 'Bilinmeyen'}\n"
             f"- Toplam Fiyat: {ext.get('toplam_fiyat', 'N/A')} {ext.get('para_birimi', '')}\n"
             f"- Konum: {ext.get('konum', 'N/A')}\n"
             f"- Teslimat: {ext.get('teslimat_suresi', 'N/A')}\n"
@@ -103,7 +90,7 @@ async def simulate_currency_change(
         teklifler_text="\n".join(teklifler_parts),
     )
 
-    return await _run_gemini_scenario(client, prompt, "kur_degisimi")
+    return await _run_gemini_scenario(prompt, "kur_degisimi")
 
 
 # ─── Lojistik Risk Senaryosu ────────────────────────────────────
@@ -162,14 +149,14 @@ async def simulate_logistics_risk(
     Returns:
         Senaryo analiz sonucu
     """
-    client = _get_client()
+    gemini.get_client()
 
     teklifler_parts = []
     for i, ext in enumerate(extractions, 1):
         if not isinstance(ext, dict) or "error" in ext:
             continue
         teklifler_parts.append(
-            f"### Teklif {i}: {ext.get('firma_adi', 'Bilinmeyen')}\n"
+            f"### Teklif {i}: {ext.get('firma_adi') or 'Bilinmeyen'}\n"
             f"- Toplam Fiyat: {ext.get('toplam_fiyat', 'N/A')} {ext.get('para_birimi', '')}\n"
             f"- Konum: {ext.get('konum', 'N/A')}\n"
             f"- Teslimat: {ext.get('teslimat_suresi', 'N/A')}\n"
@@ -181,31 +168,18 @@ async def simulate_logistics_risk(
         teklifler_text="\n".join(teklifler_parts),
     )
 
-    return await _run_gemini_scenario(client, prompt, "lojistik_risk")
+    return await _run_gemini_scenario(prompt, "lojistik_risk")
 
 
 # ─── Ortak Gemini çağrısı ───────────────────────────────────────
 
-async def _run_gemini_scenario(client: genai.Client, prompt: str, senaryo_tipi: str) -> dict:
+async def _run_gemini_scenario(prompt: str, senaryo_tipi: str) -> dict:
     """Gemini'ye senaryo prompt'u gönder ve JSON sonuç al."""
     try:
-        response = await client.aio.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.3,
-                max_output_tokens=4096,
-            ),
-        )
-
-        raw = response.text.strip()
-
-        if "```json" in raw:
-            raw = raw.split("```json")[1].split("```")[0].strip()
-        elif "```" in raw:
-            raw = raw.split("```")[1].split("```")[0].strip()
-
-        result = json.loads(raw)
+        raw = await gemini.generate_text(prompt, temperature=0.3, max_output_tokens=4096)
+        result = gemini.parse_json_response(raw)
+        if not isinstance(result, dict):
+            raise json.JSONDecodeError("JSON nesnesi bekleniyordu", raw, 0)
         result["senaryo_tipi"] = senaryo_tipi
         return result
 

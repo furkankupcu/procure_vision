@@ -17,13 +17,17 @@ if IS_VERCEL:
     UPLOAD_FOLDER = Path("/tmp/uploads")
 else:
     UPLOAD_FOLDER = BASE_DIR / os.getenv("UPLOAD_FOLDER", "uploads")
-UPLOAD_FOLDER.mkdir(exist_ok=True)
-ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".xls", ".docx", ".doc"}
+UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
+# Not: Eski .xls / .doc formatları openpyxl / python-docx ile okunamaz
+ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".docx"}
 MAX_FILE_SIZE_MB = 50
 
 # Gemini AI
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = "gemini-3.1-flash-lite-preview"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite-preview")
+
+# Desteklenen bütçe para birimleri
+SUPPORTED_CURRENCIES = ("TRY", "USD", "EUR", "GBP")
 
 # NewsData.io
 NEWSDATA_API_KEY = os.getenv("NEWSDATA_API_KEY", "")

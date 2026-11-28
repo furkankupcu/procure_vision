@@ -1,37 +1,71 @@
 <!DOCTYPE html>
-<html lang="tr" data-theme="dark">
+<html lang="tr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}ProcureVision{% endblock %}</title>
     <meta name="description" content="AI destekli satın alma teklif analizi ve karşılaştırma platformu">
+    <script>
+        // Tema: kayıtlı tercih > sistem tercihi (sayfa çizilmeden önce uygulanır)
+        (function () {
+            var t = null;
+            try { t = localStorage.getItem('pv-theme'); } catch (e) {}
+            if (t !== 'light' && t !== 'dark') {
+                t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
     {% block head %}{% endblock %}
 </head>
 <body>
+    {% include "_icons.html" %}
+
+    <!-- Mobil üst çubuk -->
+    <div class="mobile-bar">
+        <button class="icon-btn" type="button" onclick="toggleSidebar()" aria-label="Menüyü aç">
+            {{ icon('menu', 20) }}
+        </button>
+        <a href="/" class="logo logo-sm">
+            <span class="logo-mark">{{ icon('chart', 16) }}</span>
+            <span class="logo-text">Procure<strong>Vision</strong></span>
+        </a>
+        <span></span>
+    </div>
+    <div class="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
+
     <!-- Sidebar -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
         <div class="sidebar-header">
             <a href="/" class="logo">
-                <span class="logo-icon">◆</span>
-                <span class="logo-text">Procure<span class="logo-accent">Vision</span></span>
+                <span class="logo-mark">{{ icon('chart', 18) }}</span>
+                <span class="logo-text">Procure<strong>Vision</strong></span>
             </a>
         </div>
         <nav class="sidebar-nav">
+            <span class="nav-label">Menü</span>
             <a href="/" class="nav-item {% block nav_home %}{% endblock %}">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-                <span>Ana Sayfa</span>
+                {{ icon('grid') }}
+                <span>Süreçler</span>
             </a>
             <a href="/process/new" class="nav-item {% block nav_new %}{% endblock %}">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                {{ icon('plus') }}
                 <span>Yeni Süreç</span>
             </a>
         </nav>
         <div class="sidebar-footer">
-            <div class="version-badge">MVP v0.1</div>
+            <button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="Temayı değiştir">
+                <span class="theme-icon-light">{{ icon('sun', 16) }}</span>
+                <span class="theme-icon-dark">{{ icon('moon', 16) }}</span>
+                <span class="theme-label"></span>
+            </button>
+            <div class="version-badge">MVP · v0.1</div>
         </div>
     </aside>
 
@@ -39,8 +73,9 @@
     <main class="main-content">
         <header class="page-header">
             <div class="header-left">
+                {% block breadcrumb %}{% endblock %}
                 <h1 class="page-title">{% block page_title %}ProcureVision{% endblock %}</h1>
-                <p class="page-subtitle">{% block page_subtitle %}{% endblock %}</p>
+                <div class="page-subtitle">{% block page_subtitle %}{% endblock %}</div>
             </div>
             <div class="header-right">
                 {% block header_actions %}{% endblock %}

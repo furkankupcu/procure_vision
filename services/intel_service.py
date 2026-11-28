@@ -6,12 +6,13 @@ Güçlü ve güvenilir veri kaynakları kullanarak piyasa istihbaratı sağlar:
   - Commodities-API         → Emtia fiyatları yedek (ücretsiz key)
 """
 
+import os
 import time
+import asyncio
 import logging
 from typing import Optional
 from datetime import datetime
 
-import os
 import aiohttp
 import yfinance as yf
 
@@ -41,7 +42,22 @@ def _set_cache(key: str, data: dict):
     _cache[key] = {"data": data, "ts": time.time()}
 
 
+def _latest_close(symbol: str) -> Optional[tuple[float, str]]:
+    """Yahoo Finance'ten son kapanış fiyatını ve tarihini al (bloklayan çağrı)."""
+    data = yf.Ticker(symbol).history(period="5d")
+    if data.empty:
+        return None
+    return float(data["Close"].iloc[-1]), data.index[-1].strftime("%Y-%m-%d")
+
+
+async def _latest_close_async(symbol: str) -> Optional[tuple[float, str]]:
+    """yfinance çağrısını event loop'u bloklamadan çalıştır."""
+    return await asyncio.to_thread(_latest_close, symbol)
+
+
 # ─── 1. Döviz Kurları (Yahoo Finance - Çok Güvenilir) ────────
+
+SUPPORTED_CURRENCIES = ("TRY", "USD", "EUR", "GBP", "CHF")
 
 async def get_exchange_rates(base: str = "TRY") -> dict:
     """Yahoo Finance'den güncel döviz kurlarını getir.
@@ -56,28 +72,22 @@ async def get_exchange_rates(base: str = "TRY") -> dict:
     try:
         rates = {}
 
-        # Ana para birimleri
-        currency_pairs = {
-            "USD": f"{base}USD=X" if base != "USD" else None,
-            "EUR": f"{base}EUR=X" if base != "EUR" else None,
-            "GBP": f"{base}GBP=X" if base != "GBP" else None,
-            "CHF": f"{base}CHF=X" if base != "CHF" else None,
-        }
+        # Ana para birimleri (TRY dahil — bütçe USD/EUR olsa bile TRY karşılığı gerekir)
+        currencies = [c for c in SUPPORTED_CURRENCIES if c != base]
+        results = await asyncio.gather(
+            *[_latest_close_async(f"{base}{c}=X") for c in currencies],
+            return_exceptions=True,
+        )
 
-        for currency, ticker_symbol in currency_pairs.items():
-            if ticker_symbol:
-                try:
-                    ticker = yf.Ticker(ticker_symbol)
-                    # Son 1 günün verisini al
-                    data = ticker.history(period="1d")
-                    if not data.empty:
-                        # En son kapanış fiyatı
-                        latest_price = data['Close'].iloc[-1]
-                        rates[currency] = round(float(latest_price), 4)
-                        logger.debug(f"{base}/{currency}: {rates[currency]}")
-                except Exception as e:
-                    logger.warning(f"Yahoo Finance {ticker_symbol} alınamadı: {e}")
-                    continue
+        for currency, res in zip(currencies, results):
+            if isinstance(res, Exception):
+                logger.warning(f"Yahoo Finance {base}{currency}=X alınamadı: {res}")
+            elif res:
+                rates[currency] = round(res[0], 6)
+
+        if not rates:
+            # Yahoo Finance hiç veri döndürmediyse yedeğe geç
+            return await _fallback_exchange_rates(base)
 
         result = {
             "base": base,
@@ -97,18 +107,25 @@ async def get_exchange_rates(base: str = "TRY") -> dict:
 async def _fallback_exchange_rates(base: str = "TRY") -> dict:
     """Yahoo Finance başarısız olursa frankfurter.app yedeği."""
     try:
-        url = f"https://api.frankfurter.dev/v1/latest?from={base}"
+        url = "https://api.frankfurter.dev/v1/latest"
+        params = {
+            "base": base,
+            "symbols": ",".join(c for c in SUPPORTED_CURRENCIES if c != base),
+        }
         async with aiohttp.ClientSession() as session:
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 resp.raise_for_status()
                 data = await resp.json()
 
-        return {
+        result = {
             "base": data.get("base", base),
             "date": data.get("date", ""),
             "rates": data.get("rates", {}),
             "source": "frankfurter.app (fallback)"
         }
+        if result["rates"]:
+            _set_cache(f"currency_{base}", result)
+        return result
     except Exception as e:
         logger.error(f"Fallback döviz kuru alınamadı: {e}")
         return {
@@ -144,24 +161,31 @@ async def get_commodity_prices() -> dict:
         return cached
 
     result = {}
+    symbols = list(COMMODITY_SYMBOLS.items())
+    responses = await asyncio.gather(
+        *[_latest_close_async(symbol) for symbol, _ in symbols],
+        return_exceptions=True,
+    )
 
-    for symbol, label in COMMODITY_SYMBOLS.items():
-        try:
-            ticker = yf.Ticker(symbol)
-            data = ticker.history(period="1d")
-            if not data.empty:
-                latest_price = data['Close'].iloc[-1]
-                result[label] = {
-                    "price": round(float(latest_price), 2),
-                    "unit": "USD",
-                    "symbol": symbol,
-                    "source": "Yahoo Finance",
-                    "date": data.index[-1].strftime("%Y-%m-%d"),
-                }
-        except Exception as e:
-            logger.warning(f"Yahoo Finance {symbol} alınamadı: {e}")
+    for (symbol, label), res in zip(symbols, responses):
+        if isinstance(res, Exception):
+            logger.warning(f"Yahoo Finance {symbol} alınamadı: {res}")
+        elif res:
+            price, date = res
+            result[label] = {
+                "price": round(price, 2),
+                "unit": "USD",
+                "symbol": symbol,
+                "source": "Yahoo Finance",
+                "date": date,
+            }
 
-    _set_cache(cache_key, result)
+    if not result:
+        result = await _fallback_commodity_prices()
+
+    # Boş sonucu 24 saat cache'lemeyelim; bir sonraki analizde tekrar denensin
+    if result:
+        _set_cache(cache_key, result)
     return result
 
 
@@ -211,7 +235,7 @@ async def _fallback_commodity_prices() -> dict:
 
 async def get_geopolitical_news(query: str = "trade war sanctions shipping route", max_results: int = 10) -> list:
     """GDELT API'den jeopolitik haber/olay verisi al."""
-    cache_key = f"gdelt_{query[:30]}"
+    cache_key = f"gdelt_{query}"
     cached = _get_cached(cache_key, config.CACHE_NEWS_TTL)
     if cached:
         return cached
@@ -243,7 +267,8 @@ async def get_geopolitical_news(query: str = "trade war sanctions shipping route
                 "origin": "GDELT"
             })
 
-        _set_cache(cache_key, articles)
+        if articles:
+            _set_cache(cache_key, articles)
         return articles
 
     except Exception as e:
@@ -276,15 +301,27 @@ async def gather_intel(
     # 1. Döviz kurları — Yahoo Finance (çok güvenilir)
     intel["exchange_rates"] = await get_exchange_rates(currency_base)
 
-    # 2. Jeopolitik haberler — tek birleşik sorgu (rate limit koruması)
-    combined_query = "trade war sanctions supply chain logistics disruption"
-    if supplier_countries:
-        combined_query += " " + " ".join(supplier_countries[:2])
+    # 2. Jeopolitik haberler — GDELT'te boşluk = VE, bu yüzden konuları VEYA ile bağla
+    topic_query = '("supply chain" OR sanctions OR "trade war" OR "shipping disruption")'
+    countries = []
+    for loc in supplier_countries or []:
+        # "İstanbul, Türkiye" → "Türkiye"
+        country = str(loc).split(",")[-1].strip().replace('"', "")
+        if len(country) > 2 and country not in countries:
+            countries.append(country)
 
-    news = await get_geopolitical_news(query=combined_query, max_results=10)
+    news = []
+    if countries:
+        country_query = " OR ".join(f'"{c}"' for c in countries[:3])
+        if len(countries[:3]) > 1:
+            country_query = f"({country_query})"
+        news = await get_geopolitical_news(query=f"{topic_query} {country_query}", max_results=10)
+    if not news:
+        news = await get_geopolitical_news(query=topic_query, max_results=10)
+
     seen_titles = set()
     for article in news:
-        normalized = article["title"].strip().lower()
+        normalized = (article.get("title") or "").strip().lower()
         if normalized not in seen_titles:
             seen_titles.add(normalized)
             intel["geopolitical_alerts"].append(article)

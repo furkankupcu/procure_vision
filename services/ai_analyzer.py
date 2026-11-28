@@ -7,26 +7,10 @@
 
 import json
 import logging
-from typing import Optional
 
-from google import genai
-from google.genai import types
-
-import config
+from services import gemini
 
 logger = logging.getLogger(__name__)
-
-# ─── Gemini Client ──────────────────────────────────────────────
-
-def _get_client() -> genai.Client:
-    """Gemini client oluştur."""
-    if not config.GEMINI_API_KEY or config.GEMINI_API_KEY.startswith("your_"):
-        raise ValueError(
-            "GEMINI_API_KEY yapılandırılmamış. "
-            ".env dosyasına geçerli bir API key ekleyin. "
-            "https://aistudio.google.com/ adresinden ücretsiz alabilirsiniz."
-        )
-    return genai.Client(api_key=config.GEMINI_API_KEY)
 
 
 # ─── Aşama 1: Teklif Verisi Çıkarma ────────────────────────────
@@ -80,29 +64,14 @@ SADECE JSON döndür, başka hiçbir şey yazma. JSON'un valid olduğundan emin 
 
 async def extract_offer_data(filename: str, content: str) -> dict:
     """Teklif dosyasından yapılandırılmış veri çıkar."""
-    client = _get_client()
+    gemini.get_client()  # API key yoksa analiz hemen ve net bir hatayla dursun
 
     prompt = EXTRACTION_PROMPT.format(filename=filename, content=content[:15000])
+    raw = ""
 
     try:
-        response = await client.aio.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.1,
-                max_output_tokens=4096,
-            ),
-        )
-
-        raw = response.text.strip()
-
-        # JSON bloğunu çıkar (```json ... ``` arasından)
-        if "```json" in raw:
-            raw = raw.split("```json")[1].split("```")[0].strip()
-        elif "```" in raw:
-            raw = raw.split("```")[1].split("```")[0].strip()
-
-        return json.loads(raw)
+        raw = await gemini.generate_text(prompt, temperature=0.1, max_output_tokens=4096)
+        return gemini.normalize_extraction(gemini.parse_json_response(raw))
 
     except json.JSONDecodeError as e:
         logger.error(f"JSON parse hatası ({filename}): {e}")
@@ -217,30 +186,31 @@ async def compare_and_recommend(
     trust_data: list[dict] | None = None,
 ) -> str:
     """Tüm teklifleri karşılaştır ve AI önerisi oluştur."""
-    client = _get_client()
+    gemini.get_client()
 
     # Teklifleri metin olarak formatla
     offers_parts = []
     for i, ext in enumerate(extractions, 1):
-        if "error" in ext:
-            offers_parts.append(f"### Teklif {i}\n⚠️ Veri çıkarma hatası: {ext['error']}")
+        if not isinstance(ext, dict) or "error" in ext:
+            offers_parts.append(f"### Teklif {i}\n⚠️ Veri çıkarma hatası: {ext.get('error') if isinstance(ext, dict) else 'geçersiz veri'}")
             continue
-        offers_parts.append(f"### Teklif {i}: {ext.get('firma_adi', 'Bilinmeyen')}\n```json\n{json.dumps(ext, ensure_ascii=False, indent=2)}\n```")
+        offers_parts.append(f"### Teklif {i}: {ext.get('firma_adi') or 'Bilinmeyen'}\n```json\n{json.dumps(ext, ensure_ascii=False, indent=2)}\n```")
     offers_text = "\n\n".join(offers_parts)
 
     # Güven verilerini formatla
     trust_parts = []
     if trust_data:
         for t in trust_data:
-            ts = t.get("trust_score", {})
+            ts = t.get("trust_score") or {}
             trust_parts.append(
-                f"- **{t['firma_adi']}**: Risk Puanı={ts.get('risk_puani', '?')}/100, "
+                f"- **{t.get('firma_adi') or 'Bilinmeyen'}**: Risk Puanı={ts.get('risk_puani', '?')}/100, "
                 f"Durum={ts.get('finansal_durum', '?')}, "
                 f"Tavsiye={ts.get('karar_tavsiyesi', '?')}"
             )
     trust_text = "\n".join(trust_parts) if trust_parts else "Güven verisi mevcut değil."
 
     # Güncel döviz kurlarını formatla
+    intel_data = intel_data or {}
     rates = intel_data.get("exchange_rates", {}).get("rates", {})
     base = intel_data.get("exchange_rates", {}).get("base", "TRY")
     if rates:
@@ -265,16 +235,7 @@ async def compare_and_recommend(
     )
 
     try:
-        response = await client.aio.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.3,
-                max_output_tokens=8192,
-            ),
-        )
-
-        return response.text.strip()
+        return await gemini.generate_text(prompt, temperature=0.3, max_output_tokens=8192)
 
     except Exception as e:
         logger.error(f"AI karşılaştırma hatası: {e}")
